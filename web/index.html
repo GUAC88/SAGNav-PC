@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAG NAV</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="night">
+<div id="map"></div>
+
+<!-- Turn guidance -->
+<div id="guidance" class="hidden">
+  <div class="g-main">
+    <div id="g-arrow"></div>
+    <div class="g-body">
+      <div id="g-dist">--</div>
+      <div id="g-text">--</div>
+    </div>
+  </div>
+  <div id="g-then" class="hidden"></div>
+</div>
+<div id="offroute" class="hidden"></div>
+<div id="arrived" class="hidden">You have arrived 🏁</div>
+
+<!-- status chips -->
+<div id="chips">
+  <button id="chip-gps" class="chip" title="GPS source">GPS: off</button>
+  <button id="chip-map" class="chip" title="Map source">Map: --</button>
+  <button id="chip-aprs" class="chip hidden" title="APRS (receive only)">APRS: off</button>
+</div>
+
+<!-- SAG positions from APRS -->
+<div id="sag-panel" class="hidden">
+  <header><b id="sag-title">📡 SAGs</b><button id="sag-all" class="btn" title="Show every station APRS-IS hears in Oklahoma, not just the SAGs">All APRS</button><button id="sag-filter" class="btn" title="Choose which SAGs to monitor">Filter</button><button id="sag-close" class="close">✕</button></header>
+  <div id="sag-list"></div>
+</div>
+
+<!-- map controls -->
+<div id="mapbtns">
+  <button id="btn-zoomin" class="round" title="Zoom in (+)">＋</button>
+  <button id="btn-zoomout" class="round" title="Zoom out (−)">－</button>
+  <button id="btn-orient" class="round" title="Heading up / North up">⬆</button>
+  <button id="btn-overview" class="round" title="Show whole route">⤢</button>
+  <button id="btn-center" class="round hidden" title="Re-center (Space)">◎</button>
+</div>
+
+<!-- bottom bar -->
+<div id="bar">
+  <div class="stat"><div id="s-speed" class="big">--</div><div class="lbl">mph</div></div>
+  <div class="stat nev"><div id="s-remain" class="big">--</div><div class="lbl">miles left</div></div>
+  <div class="stat nev"><div id="s-eta" class="big">--</div><div class="lbl" id="s-eta-lbl">arrival</div></div>
+  <div class="stat ev"><div class="big">mi <span id="ev-mile">--</span></div><div class="lbl"><span id="ev-of">of --</span> · <span id="ev-dir">▶ Forward</span></div></div>
+  <div class="stat ev"><div id="ev-next" class="big">--</div><div class="lbl" id="ev-next-lbl">next checkpoint</div></div>
+  <div class="spacer"></div>
+  <button id="btn-reverse" class="bbtn ev rev" title="Reverse course (R)">⇄ Reverse</button>
+  <button id="btn-addcp" class="bbtn ev" title="Add a checkpoint where you are (C)">＋ CP</button>
+  <button id="btn-sags" class="bbtn hidden" title="Show/hide SAG positions">📡</button>
+  <button id="btn-search" class="bbtn nev" title="Search (/ or Ctrl+F)">🔍 Search</button>
+  <button id="btn-routes" class="bbtn">🗺 Routes</button>
+  <button id="btn-mic" class="bbtn hidden" title="Voice command (V)">🎤</button>
+  <button id="btn-mute" class="bbtn" title="Voice on/off (M)">🔊</button>
+  <button id="btn-settings" class="bbtn">⚙ Settings</button>
+  <button id="btn-stop" class="bbtn danger hidden">■ End</button>
+</div>
+
+<!-- Routes drawer -->
+<aside id="d-routes" class="drawer">
+  <header><h2>Routes</h2><button class="close" data-close="d-routes">✕</button></header>
+  <div class="drawer-body">
+    <label class="bigbtn primary" for="file-in">＋ Import route file</label>
+    <input id="file-in" type="file" multiple accept=".gpx,.kml,.kmz,.geojson,.json,.tcx,.csv,.txt" hidden>
+    <p class="hint">GPX, KML, KMZ, GeoJSON, TCX or CSV. You can also drag files onto the window.</p>
+    <div id="route-list"></div>
+    <div id="route-detail" class="hidden">
+      <h3 id="rd-name"></h3>
+      <div id="rd-meta" class="hint"></div>
+      <div class="row">
+        <button id="rd-start" class="bigbtn primary">▶ Start</button>
+        <button id="rd-sim" class="bigbtn">Simulate</button>
+      </div>
+      <div class="row">
+        <button id="rd-reverse" class="btn">⇅ Reverse</button>
+        <button id="rd-snap" class="btn" title="Uses the internet to match the route to roads and get street names and ramp/merge instructions">🛣 Snap to roads</button>
+        <button id="rd-rename" class="btn">Rename</button>
+        <button id="rd-delete" class="btn danger">Delete</button>
+      </div>
+      <div id="rd-warn" class="warn hidden"></div>
+      <div id="ev-cp-section" class="hidden">
+        <h4>Checkpoints <span class="hint">(course miles from the start)</span></h4>
+        <div id="ev-cps"></div>
+        <div class="row">
+          <button id="ev-add-here" class="btn">＋ At my location</button>
+          <button id="ev-add-pin" class="btn">＋ At dropped pin</button>
+        </div>
+      </div>
+      <h4>Turns</h4>
+      <ol id="rd-turns"></ol>
+    </div>
+  </div>
+</aside>
+
+<!-- Settings drawer -->
+<aside id="d-settings" class="drawer right">
+  <header><h2>Settings</h2><button class="close" data-close="d-settings">✕</button></header>
+  <div class="drawer-body">
+    <h3>Event mode (bike-event support)</h3>
+    <div class="seg" id="evmode">
+      <button data-v="off">Off</button>
+      <button data-v="on">On — SAG / support vehicle</button>
+    </div>
+    <p class="hint">Shows course mile markers and checkpoints, a big ⇄ Reverse button (or R key) to turn back along the course at any time, and ＋ CP (or C key) to mark a checkpoint where you are.</p>
+
+    <h3>APRS — see other SAGs (receive only)</h3>
+    <div class="seg" id="aprs-on">
+      <button data-v="off">Off</button>
+      <button data-v="on">On (internet, APRS-IS)</button>
+    </div>
+    <label class="hint">Your callsign (only used to log in to APRS-IS; listen-only, nothing is sent over the air)</label>
+    <input id="aprs-login" class="keyin" placeholder="e.g. N0CALL" spellcheck="false">
+    <label class="hint">SAG callsigns: Name=CALL-SSID, separated by commas. * is a wildcard.</label>
+    <textarea id="aprs-calls" class="keyin" rows="3" spellcheck="false" placeholder="SAG 1=KJ5ABC-9, SAG 2=W5XYZ-7, Sweep=KF5QRS-9"></textarea>
+    <div class="seg" id="aprs-scope">
+      <button data-v="team">Only these SAGs</button>
+      <button data-v="all">All APRS: everything APRS-IS hears in Oklahoma</button>
+    </div>
+    <div id="aprs-status" class="hint">Status: Off</div>
+    <label class="hint">aprs.fi API key (optional) — shows each SAG's last position immediately instead of waiting for its next beacon. Free: sign in at aprs.fi → My account → API key.</label>
+    <input id="aprsfi-key" class="keyin" type="password" placeholder="aprs.fi API key" spellcheck="false">
+    <div id="aprsfi-status" class="hint"></div>
+    <p class="hint">APRS-IS sends positions live only, as stations beacon (most every 10–30 min), so the map fills in over the first several minutes. Stations heard in the last 3 hours are remembered between runs. Click the APRS chip (top right) to zoom out to all of them.</p>
+
+    <h3>GPS source</h3>
+    <div class="seg" id="gps-src">
+      <button data-v="off">Off</button>
+      <button data-v="serial">USB / serial GPS</button>
+      <button data-v="windows">Windows Location</button>
+      <button data-v="sim">Simulate</button>
+    </div>
+    <div id="serial-opts" class="sub hidden">
+      <div class="row">
+        <select id="ser-port"></select>
+        <select id="ser-baud"><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select>
+        <button id="ser-refresh" class="btn">↻</button>
+      </div>
+      <button id="ser-connect" class="bigbtn primary">Connect</button>
+    </div>
+    <div id="sim-opts" class="sub hidden">
+      <label>Simulated speed: <b id="sim-spd-lbl">45</b> mph</label>
+      <input id="sim-spd" type="range" min="10" max="85" step="5" value="45">
+    </div>
+    <div id="gps-status" class="hint"></div>
+
+    <h3>Map</h3>
+    <div class="seg" id="map-src">
+      <button data-v="auto">Auto</button>
+      <button data-v="online">Online</button>
+      <button data-v="offline">Offline pack</button>
+    </div>
+    <div id="offline-info" class="hint"></div>
+    <label class="hint">Online map style</label>
+    <div class="row">
+      <select id="map-style">
+        <option value="standard">Standard (OpenStreetMap)</option>
+        <option value="usgs">Satellite — USGS (free, no key)</option>
+        <option value="google-road">Google Maps</option>
+        <option value="google-hybrid">Google Satellite + labels</option>
+        <option value="google-sat">Google Satellite</option>
+        <option value="azure-road">Bing / Azure Maps</option>
+        <option value="azure-hybrid">Bing / Azure Satellite + labels</option>
+      </select>
+    </div>
+    <div id="key-google" class="sub hidden">
+      <input id="google-key" class="keyin" type="password" placeholder="Google Maps API key (Map Tiles API)">
+      <p class="hint">Google Cloud Console → enable <b>Map Tiles API</b> → Credentials → Create API key. Has a free monthly allowance.</p>
+    </div>
+    <div id="key-azure" class="sub hidden">
+      <input id="azure-key" class="keyin" type="password" placeholder="Azure Maps subscription key">
+      <p class="hint">Bing Maps keys are retired; Bing's maps are now Azure Maps. Azure Portal → create an <b>Azure Maps account</b> (Gen2) → Authentication → Primary key. Has a free monthly allowance.</p>
+    </div>
+    <p class="hint">With no signal, the app always switches to the offline Oklahoma map.</p>
+    <div class="seg" id="theme">
+      <button data-v="auto">Auto day/night</button>
+      <button data-v="day">Day</button>
+      <button data-v="night">Night</button>
+    </div>
+
+    <h3>Voice</h3>
+    <div class="row"><select id="voice"></select><button id="voice-test" class="btn">Test</button></div>
+    <label class="hint">Speed</label>
+    <input id="voice-rate" type="range" min="0.8" max="1.3" step="0.05" value="1">
+    <label class="hint">Personality</label>
+    <div class="seg" id="persona">
+      <button data-v="standard">Standard</button>
+      <button data-v="butler">Butler (AI assistant)</button>
+    </div>
+    <div class="row"><label class="hint" style="align-self:center">Call me</label>
+      <select id="honorific"><option value="sir">Sir</option><option value="ma'am">Ma'am</option><option value="">(nothing)</option></select></div>
+
+    <h3>Voice commands</h3>
+    <div class="seg" id="voicectl">
+      <button data-v="off">Off</button>
+      <button data-v="ptt">Push to talk (🎤 / V key)</button>
+      <button data-v="wake">Wake word</button>
+    </div>
+    <div class="row"><label class="hint" style="align-self:center">Wake word</label><input id="wakeword" class="keyin" style="flex:1" value="jarvis"></div>
+    <div id="voicectl-info" class="hint"></div>
+    <label class="hint">Recognition</label>
+    <div class="seg" id="speechq">
+      <button data-v="fast">Fast (~1 s)</button>
+      <button data-v="best">Best (~4 s)</button>
+    </div>
+    <div id="speechq-info" class="hint"></div>
+    <details class="hint"><summary>Things you can say</summary>
+      <p>"Navigate to 2300 North Lincoln Boulevard" · "Take me to Stillwater" · "Stop navigation" · "How far?" · "Repeat" ·
+      "Where am I?" · "Zoom in / out" · "Show the route" · "Re-center" · "Satellite view" · "Standard map" · "Night mode" / "Day mode" ·
+      "Mute" / "Unmute" · "Recalculate" · "Start the route"</p>
+      <p><b>Event mode:</b> "Reverse" / "Turn around" · "What mile?" · "Next checkpoint" · "Add checkpoint" · "Go to checkpoint 3" ·
+      "Where are the SAGs?" · "Where is SAG 2?"</p></details>
+
+    <h3>Display</h3>
+    <div class="row"><button id="btn-full" class="btn">Full screen (F11)</button></div>
+    <p class="hint">Keys: Space re-center · +/− zoom · M mute · O overview · F11 full screen</p>
+  </div>
+</aside>
+
+<!-- Search -->
+<div id="search" class="hidden">
+  <div class="srow">
+    <input id="search-in" type="text" placeholder="Address, place, town, lat,lon or grid square (EM15fl)" autocomplete="off" spellcheck="false">
+    <button id="search-close" class="close">✕</button>
+  </div>
+  <div id="search-results"></div>
+</div>
+<div id="placecard" class="hidden">
+  <div class="pc-body"><div id="pc-name"></div><div id="pc-sub" class="hint"></div></div>
+  <button id="pc-cp" class="bigbtn ev">＋ Checkpoint</button>
+  <button id="pc-go" class="bigbtn primary">▶ Navigate here</button>
+  <button id="pc-close" class="close">✕</button>
+</div>
+
+<div id="heard" class="hidden"><span class="dot"></span><span id="heard-text">Listening…</span></div>
+
+<div id="drop" class="hidden">Drop route files to import</div>
+<div id="toast" class="hidden"></div>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/pmtiles.js"></script>
+<script src="vendor/basemaps.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/parsers.js"></script>
+<script src="js/app.js"></script>
+<script src="js/search.js"></script>
+<script src="js/placefix.js"></script>
+<script src="js/event.js"></script>
+<script src="vendor/aprs-symbols/sheets.js"></script>
+<script src="js/aprs.js"></script>
+<script src="js/voicecmd.js"></script>
+</body>
+</html>

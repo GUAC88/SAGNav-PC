@@ -1,0 +1,11 @@
+# Built or downloaded; these ship inside the installers on the Releases page
+/_internal/
+/SAGNav.exe
+/installers/
+/voices/
+/speech/
+/tools/pmtiles.exe
+*.pmtiles
+*.part
+__pycache__/
+selftest.txt
