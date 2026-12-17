@@ -1,5 +1,5 @@
 SAG NAV - Oklahoma turn-by-turn navigation for SAG / support vehicles (Windows desktop app)
-Created by KJ5JDO
+Created by KJ5JDO. Free software under the GNU GPL, version 3 or later: see LICENSE and THIRD-PARTY.txt
 MANUAL WITH PICTURES: press Help in the app, or open "SAG NAV Manual.pdf"
 DEMO: "SAG NAV Demo" on the Desktop shows the app with simulated SAGs. It keeps its own settings.
 
@@ -101,7 +101,7 @@ PIN DROP
   or say "take me to the pin".
 
 VOICE (Settings > Voice)
-  Natural offline voices (Piper): Alan (British male), Northern English male, Ryan, Lessac, Amy.
+  Natural offline voices (Piper): Alan (British male, Linux only for new installs), Northern English male, Ryan, Lessac, Amy.
   Personality: Standard, or Butler (polite AI-assistant style; "Call me" Sir / Ma'am / nothing).
   More voices: https://huggingface.co/rhasspy/piper-voices - drop the .onnx + .onnx.json into the voices folder.
 

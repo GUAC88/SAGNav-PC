@@ -50,6 +50,8 @@ Type: filesandordirs; Name: "{app}\_internal"
 [Files]
 Source: "..\SAGNav.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\SAG NAV Manual.pdf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\Get Offline Map.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -67,7 +69,8 @@ Source: "..\speech\vosk-model-small-en-us-0.15\*"; DestDir: "{app}\speech\vosk-m
 Source: "..\speech\whisper-base.en\*"; DestDir: "{app}\speech\whisper-base.en"; Excludes: ".cache"; Flags: ignoreversion recursesubdirs
 #endif
 #ifndef Demo
-Source: "..\voices\*"; DestDir: "{app}\voices"; Flags: ignoreversion
+; Alan is marked "all rights reserved", so it is not handed out. Copies that already have it keep it.
+Source: "..\voices\*"; DestDir: "{app}\voices"; Excludes: "en_GB-alan-medium.*"; Flags: ignoreversion
 Source: "..\speech\whisper-small.en\*"; DestDir: "{app}\speech\whisper-small.en"; Excludes: ".cache"; Flags: ignoreversion recursesubdirs
 #endif
 

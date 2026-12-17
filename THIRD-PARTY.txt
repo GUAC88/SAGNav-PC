@@ -1,0 +1,57 @@
+SAG NAV - Copyright (C) 2026 KJ5JDO
+Free software under the GNU General Public License, version 3 or (at your option) any later version. See LICENSE.
+It comes with no warranty. Source code: https://github.com/GUAC88/SAGNav-PC
+
+CREDITS
+SAG NAV is built on the work of these people and projects. Thank you. Each part stays under its own terms.
+They did not make SAG NAV and are not responsible for it.
+
+MAPS AND PLACES
+- OpenStreetMap contributors: map data, and Nominatim place search. License: Open Database License. https://openstreetmap.org/copyright
+- OpenFreeMap and OpenMapTiles: online map. License: openfreemap.org terms. https://openfreemap.org
+- Protomaps (Brandon Liu): offline map, map style and PMTiles. License: BSD-3-Clause software, OpenStreetMap data. https://protomaps.com
+- MapLibre contributors: MapLibre GL JS, which draws the map. License: BSD-3-Clause. https://maplibre.org
+- Project OSRM: online road routing. License: BSD-2-Clause. https://project-osrm.org
+- Photon by komoot: online address search. License: Apache-2.0. https://photon.komoot.io
+- U.S. Geological Survey, The National Map: satellite pictures. License: public domain. https://nationalmap.gov
+- Google Maps and Azure Maps: optional maps, with your own key. License: their own terms.
+- Google Noto project: Noto Sans map lettering. License: SIL Open Font License 1.1. https://fonts.google.com/noto
+
+APRS
+- aprs.fi by Heikki Hannikainen, OH7LZB: SAG positions looked up online. License: aprs.fi terms. https://aprs.fi
+- APRS symbols by Heikki Hannikainen, OH7LZB: vehicle symbols, with earlier symbols by Stephen Smith WA8LMF, Roger Barker G4IDE, Steve Dimse K4HG and others. License: see web/vendor/aprs-symbols/COPYRIGHT.md. https://github.com/hessu/aprs-symbols
+- aprslib by Rossen Georgiev: reads APRS packets. License: GPL-2.0-or-later. https://github.com/rossengeorgiev/aprs-python
+- Bob Bruninga, WB4APR: creator of APRS.
+- APRS-IS volunteers: the online APRS network. https://aprs-is.net
+
+VOICE
+- Piper by Michael Hansen and the Open Home Foundation: spoken directions. License: GPL-3.0-or-later. https://github.com/OHF-Voice/piper1-gpl
+- eSpeak NG contributors: pronunciation, inside Piper. License: GPL-3.0-or-later. https://github.com/espeak-ng/espeak-ng
+- Vosk by Alpha Cephei: voice commands. License: Apache-2.0. https://alphacephei.com/vosk
+- Whisper by OpenAI: speech models. License: MIT. https://github.com/openai/whisper
+- faster-whisper by Guillaume Klein and SYSTRAN: runs Whisper. License: MIT. https://github.com/SYSTRAN/faster-whisper
+- CTranslate2 by OpenNMT: runs Whisper. License: MIT. https://github.com/OpenNMT/CTranslate2
+- ONNX Runtime by Microsoft: runs the voices. License: MIT. https://onnxruntime.ai
+- tokenizers by Hugging Face: speech text. License: Apache-2.0. https://github.com/huggingface/tokenizers
+- sounddevice by Matthias Geier, and PortAudio: microphone. License: MIT. https://github.com/spatialaudio/python-sounddevice
+- PyAV contributors, and FFmpeg: audio. License: BSD-3-Clause; FFmpeg LGPL/GPL. https://github.com/PyAV-Org/PyAV
+
+THE APP ITSELF
+- Python Software Foundation: Python. License: PSF License. https://python.org
+- pywebview by Roman Sirokov: app window. License: BSD-3-Clause. https://pywebview.flowrl.com
+- Python.NET contributors; clr-loader by Benedikt Reinartz: Windows window support. License: MIT. https://pythonnet.github.io
+- pySerial by Chris Liechti: GPS and radio ports. License: BSD-3-Clause. https://github.com/pyserial/pyserial
+- NumPy developers: math. License: BSD-3-Clause. https://numpy.org
+- PyQt6 by Riverbank Computing, and Qt: app window on Linux. License: GPL-3.0 / LGPL-3.0. https://riverbankcomputing.com
+- certifi, cffi, charset-normalizer, hf-xet, Pillow, PyYAML, setuptools, websockets: supporting parts. License: their own open licenses.
+- PyInstaller team: builds the Windows program. License: GPL-2.0-or-later with exception. https://pyinstaller.org
+- Inno Setup by Jordan Russell and Martijn Laan: the installer. License: Inno Setup License. https://jrsoftware.org
+
+VOICES: DATA FILES UNDER THEIR OWN TERMS, NOT COVERED BY THE SAG NAV LICENSE
+- Ryan: RyanSpeech dataset. License: CC BY-NC-SA 4.0, non-commercial.
+- Northern English male: OpenSLR 83 (Google). License: CC BY-SA 4.0. https://openslr.org/83
+- Lessac: Lessac Technologies, Blizzard Challenge 2013. License: Blizzard 2013 license. https://cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html
+- Amy and Alan: Mycroft AI, Mimic 3 voices. Alan is not in the installers. License: see the link. https://github.com/MycroftAI/mimic3-voices
+- Voice files: made for Piper. License: see each voice. https://huggingface.co/rhasspy/piper-voices
+
+The full license texts of the Python parts are in _internal, in the folders ending in .dist-info.
