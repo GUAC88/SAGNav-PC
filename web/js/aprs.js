@@ -100,7 +100,7 @@ const Aprs = (() => {
   }
   function onAprs(msg) {
     if (msg.type === 'status') return setStatus(msg);
-    if (msg.type === 'rstatus') return CommandPost.onRadio(msg);
+    if (msg.type === 'rstatus' || msg.type === 'rlevel') return CommandPost.onRadio(msg);
     if (msg.type === 'rheard') return CommandPost.heardRadio(msg.call);
     if (msg.type === 'batch') { for (const m of msg.items) { if (m.via === 'radio') CommandPost.heardRadio(m.call); apply(m); } drawSoon(); return; }
     if (msg.type === 'kill') { delete st[msg.call]; drawSoon(); return; }

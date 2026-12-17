@@ -6,7 +6,7 @@ const CommandPost = (() => {
   const quiet = {};            // call -> true once we've warned about it
   let marker = null, autofit = true, started = Date.now();
   const on = () => !!S.settings.commandPost;
-  const radio = () => Object.assign({ kind: 'off', port: '', baud: '9600', host: '127.0.0.1', tcpPort: 8001, lines: false }, S.settings.cpRadio);
+  const radio = () => Object.assign({ kind: 'off', port: '', baud: '9600', host: '127.0.0.1', tcpPort: 8001, lines: false, sound: '' }, S.settings.cpRadio);
   const radioOn = () => on() && radio().kind !== 'off';
   const quietMin = () => S.settings.cpQuiet || 15;
 
@@ -335,6 +335,19 @@ const CommandPost = (() => {
     $('cpr-port').innerHTML = '<option value="">Choose the radio’s port…</option>' + ports.map(p => `<option value="${esc(p.device)}">${esc(p.device)} — ${esc(p.desc)}</option>`).join('');
     if (r.port && ports.some(p => p.device === r.port)) $('cpr-port').value = r.port;
   }
+  async function radioSounds() {
+    if (!Bridge.api.radio_sounds) return;
+    const list = await Bridge.api.radio_sounds(), r = radio(), here = list.find(d => d.name === r.sound);
+    $('cpr-input').innerHTML = '<option value="">Choose the radio’s sound input…</option>' + (r.sound && !here ? `<option value="${esc(r.sound)}">${esc(r.sound)} (not connected)</option>` : '') + list.map(d => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join('');
+    $('cpr-input').value = r.sound || '';
+    $('cpr-speaker').classList.toggle('hidden', !(here && here.speaker));
+  }
+  // peak 1 is as loud as the sound input can go
+  function onLevel(peak) {
+    const db = 20 * Math.log10(Math.max(peak, 1e-4)), bar = $('cpr-level'), state = peak > 0.95 ? 'loud' : db < -32 ? 'low' : 'good';
+    bar.style.width = Math.max(2, Math.min(100, (db + 60) / 60 * 100)) + '%';
+    bar.className = state; $('cpr-leveltext').textContent = { loud: 'Too loud', low: 'Quiet', good: 'Good' }[state];
+  }
   async function radioConnect() {
     if (!Bridge.api.radio_start) { if (radioOn()) onRadio({ text: 'needs the updated desktop app', ok: false }); return; }
     const r = radio();
@@ -352,11 +365,14 @@ const CommandPost = (() => {
     segSet('cpr-kind', r.kind);
     $('cpr-serial').classList.toggle('hidden', r.kind !== 'serial');
     $('cpr-tcp').classList.toggle('hidden', r.kind !== 'tcp');
+    $('cpr-sound').classList.toggle('hidden', r.kind !== 'sound');
     $('cpr-baud').value = r.baud; $('cpr-lines').checked = r.lines;
     $('cpr-host').value = r.host; $('cpr-tcpport').value = r.tcpPort;
     if (r.kind === 'serial') radioPorts();
+    if (r.kind === 'sound') radioSounds(); else { $('cpr-level').style.width = 0; $('cpr-leveltext').textContent = '–'; }
   }
   function onRadio(msg) {
+    if (msg.type === 'rlevel') return onLevel(msg.peak);
     $('cpr-status').textContent = 'Radio: ' + msg.text;
     if (radioUp && !msg.ok) downAt = Date.now();
     radioUp = !!msg.ok; radioText = msg.text; foot(); checkNet();
@@ -437,6 +453,8 @@ const CommandPost = (() => {
     $('cpr-baud').onchange = (e) => saveRadio({ baud: e.target.value });
     $('cpr-lines').onchange = (e) => saveRadio({ lines: e.target.checked });
     $('cpr-refresh').onclick = radioPorts;
+    $('cpr-input').onchange = (e) => saveRadio({ sound: e.target.value });
+    $('cpr-srefresh').onclick = radioSounds;
     $('cpr-host').onchange = (e) => saveRadio({ host: e.target.value.trim() || '127.0.0.1' });
     $('cpr-tcpport').onchange = (e) => saveRadio({ tcpPort: +e.target.value || 8001 });
     map.on('dragstart', () => { if (on()) { $('btn-center').classList.add('hidden'); setAuto(false); } });

@@ -5,7 +5,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" |
         Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 not found. Run: winget install JRSoftware.InnoSetup' }
-if ((Get-Item "$root\oknav.py").LastWriteTime -gt (Get-Item "$root\SAGNav.exe").LastWriteTime) {
+if ((Get-Item "$root\oknav.py", "$root\softtnc.py" | Sort-Object LastWriteTime | Select-Object -Last 1).LastWriteTime -gt (Get-Item "$root\SAGNav.exe").LastWriteTime) {
     throw 'SAGNav.exe is older than oknav.py. Run tools\build_exe.ps1 first.'
 }
 New-Item -ItemType Directory -Force "$PSScriptRoot\demo" | Out-Null

@@ -199,6 +199,7 @@
       <div class="seg" id="cpr-kind">
         <button data-v="off">Off</button>
         <button data-v="serial">USB / serial / Bluetooth</button>
+        <button data-v="sound">Built-in TNC</button>
         <button data-v="tcp">Direwolf / network</button>
       </div>
       <div id="cpr-serial" class="hidden">
@@ -211,6 +212,18 @@
         <details class="hint"><summary>Connected, but nothing is heard?</summary>
           <label class="rp-opt"><input id="cpr-lines" type="checkbox"> Turn on the DTR and RTS lines</label>
           <p>Some TNCs send nothing without this. Leave it off for a sound-card interface: these lines can key the transmitter.</p></details>
+      </div>
+      <div id="cpr-sound" class="hidden">
+        <div class="row">
+          <select id="cpr-input" aria-label="Sound input the radio is connected to" style="flex:1"></select>
+          <button id="cpr-srefresh" class="btn" title="Look for sound inputs again">↻</button>
+        </div>
+        <div class="cprmeter"><span>Volume</span><i><b id="cpr-level"></b></i><span id="cpr-leveltext">–</span></div>
+        <p id="cpr-speaker" class="cprwarn hidden">This sound device is also your computer's speaker. If it is wired to transmit, as a SignaLink is, SAG NAV's voice and other sounds could go out over the air. Choose a different speaker in your computer's sound settings.</p>
+        <p class="hint">SAG NAV decodes the radio's sound itself, so you need no TNC. Connect the radio's audio out to this computer with a sound interface or an audio cable, and tune it to the APRS frequency (144.390 MHz in North America).</p>
+        <details class="hint"><summary>Nothing is heard?</summary>
+          <p>Open the squelch so you hear static, and turn the radio's volume until the meter says Good. Then set the squelch just above the static, or leave it open.</p>
+          <p>Turn off the radio's battery saver, tone squelch, and any noise reduction. Use 1200 baud APRS.</p></details>
       </div>
       <div id="cpr-tcp" class="hidden">
         <div class="row"><input id="cpr-host" class="keyin" style="flex:2;width:auto;min-width:0" aria-label="Address" spellcheck="false"><input id="cpr-tcpport" class="keyin" type="number" style="flex:1;width:auto;min-width:0" aria-label="Port"></div>
@@ -331,7 +344,7 @@
     <h3>Display</h3>
     <div class="row"><button id="btn-full" class="btn">Full screen (F11)</button></div>
     <p class="hint">Keys: Space re-center · +/− zoom · M mute · O overview · F11 full screen</p>
-    <p id="credit">SAG NAV · Created by KJ5JDO · version 1.2.1 · Free software, GNU GPL v3</p>
+    <p id="credit">SAG NAV · Created by KJ5JDO · version 1.2.2 · Free software, GNU GPL v3</p>
     <details class="hint"><summary>Credits: the people whose work SAG NAV uses</summary><p><b>Maps and places</b><br>OpenStreetMap contributors: map data, and Nominatim place search<br>OpenFreeMap and OpenMapTiles: online map<br>Protomaps (Brandon Liu): offline map, map style and PMTiles<br>MapLibre contributors: MapLibre GL JS, which draws the map<br>Project OSRM: online road routing<br>Photon by komoot: online address search<br>U.S. Geological Survey, The National Map: satellite pictures<br>Google Maps and Azure Maps: optional maps, with your own key<br>Google Noto project: Noto Sans map lettering</p><p><b>APRS</b><br>aprs.fi by Heikki Hannikainen, OH7LZB: SAG positions looked up online<br>APRS symbols by Heikki Hannikainen, OH7LZB: vehicle symbols, with earlier symbols by Stephen Smith WA8LMF, Roger Barker G4IDE, Steve Dimse K4HG and others<br>aprslib by Rossen Georgiev: reads APRS packets<br>Bob Bruninga, WB4APR: creator of APRS<br>APRS-IS volunteers: the online APRS network</p><p><b>Voice</b><br>Piper by Michael Hansen and the Open Home Foundation: spoken directions<br>eSpeak NG contributors: pronunciation, inside Piper<br>Vosk by Alpha Cephei: voice commands<br>Whisper by OpenAI: speech models<br>faster-whisper by Guillaume Klein and SYSTRAN: runs Whisper<br>CTranslate2 by OpenNMT: runs Whisper<br>ONNX Runtime by Microsoft: runs the voices<br>tokenizers by Hugging Face: speech text<br>sounddevice by Matthias Geier, and PortAudio: microphone<br>PyAV contributors, and FFmpeg: audio</p><p><b>The app itself</b><br>Python Software Foundation: Python<br>pywebview by Roman Sirokov: app window<br>Python.NET contributors; clr-loader by Benedikt Reinartz: Windows window support<br>pySerial by Chris Liechti: GPS and radio ports<br>NumPy developers: math<br>PyQt6 by Riverbank Computing, and Qt: app window on Linux<br>certifi, cffi, charset-normalizer, hf-xet, Pillow, PyYAML, setuptools, websockets: supporting parts<br>PyInstaller team: builds the Windows program<br>Inno Setup by Jordan Russell and Martijn Laan: the installer</p><p><b>Voices</b><br>Ryan: RyanSpeech dataset<br>Northern English male: OpenSLR 83 (Google)<br>Lessac: Lessac Technologies, Blizzard Challenge 2013<br>Amy and Alan: Mycroft AI, Mimic 3 voices. Alan is not in the installers<br>Voice files: made for Piper</p><p>Licenses and links are in THIRD-PARTY.txt in the SAG NAV folder.</p></details>
   </div>
 </aside>

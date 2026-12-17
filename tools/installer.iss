@@ -3,7 +3,7 @@
 ;   /DDemo       Demo: simulated SAGs, small metro map, 1 voice; installs beside the real app, never replaces it
 ; Installs per user (no admin) because the app updates its own offline map inside its folder.
 
-#define AppVer "1.2.1"
+#define AppVer "1.2.2"
 #ifdef Demo
   #define Edition "Demo"
   #define Name "SAG NAV Demo"

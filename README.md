@@ -23,7 +23,7 @@ SAG NAV is a desktop app for Windows and Linux. Use it in a SAG vehicle to follo
 
 - **One board for every SAG:** speed, course mile, distance from you, miles today and when it was last heard. A SAG that goes quiet is announced.
 - **Every distance at once:** load one route file per distance, and each gets its own color.
-- **APRS by radio or internet:** use a KISS TNC, a radio that prints packets, or Direwolf. Online APRS fills in when the radio can't.
+- **APRS by radio or internet:** use a KISS TNC, a radio that prints packets, Direwolf, or the **built-in TNC**, which needs only the radio's audio. Online APRS fills in when the radio can't.
 - **Start event and Stop event:** press them with your radio net, and the reports cover exactly those hours.
 
 ### Rider needs help

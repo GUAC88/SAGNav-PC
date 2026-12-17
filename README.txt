@@ -76,6 +76,7 @@ COMMAND POST MODE (Settings > Command Post mode > On)
     it can change the main window. A side panel lists each SAG's distance from the command post. With one screen, drag the window over and press F11.
   - APRS from a radio (this mode only, receive only, works with no internet):
       USB / serial / Bluetooth  - a KISS TNC, or a radio/TNC that prints received packets as text
+      Built-in TNC              - no TNC needed: connect the radio's audio to a sound input and SAG NAV decodes it
       Direwolf / network        - the KISS port of Direwolf or another sound-card TNC (usually 127.0.0.1, 8001)
 
 GPS

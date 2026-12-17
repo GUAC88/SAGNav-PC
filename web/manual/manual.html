@@ -37,13 +37,13 @@ footer { margin-top: 40px; color: var(--muted); }
 <button class="print" onclick="print()">Print</button>
 <img class="logo" src="logo.png" alt="">
 <h1>SAG NAV</h1>
-<p class="by">How to do things, with pictures. Created by KJ5JDO. Version 1.2.1.</p>
+<p class="by">How to do things, with pictures. Created by KJ5JDO. Version 1.2.2.</p>
 <p>Find your task below. The pink numbers in each picture match the numbered steps beside it.</p>
 
 <nav aria-label="Contents">
   <b>Start here</b><a href="#main">The main screen</a>
   <b>In a SAG vehicle</b><a href="#route">Load a route</a><a href="#distances">Show every distance</a><a href="#gps">Connect your GPS</a><a href="#event">Turn on Event mode</a><a href="#drive">Drive the course</a><a href="#sags">See the other SAGs</a>
-  <b>At the command post</b><a href="#cp">Turn on Command Post mode</a><a href="#loc">Set your location</a><a href="#startstop">Start and stop the event</a><a href="#board">Read the board</a><a href="#close">Send a SAG to a rider</a><a href="#visitor">Show visitors the map</a><a href="#radio">Receive SAGs by radio</a>
+  <b>At the command post</b><a href="#cp">Turn on Command Post mode</a><a href="#loc">Set your location</a><a href="#startstop">Start and stop the event</a><a href="#board">Read the board</a><a href="#close">Send a SAG to a rider</a><a href="#visitor">Show visitors the map</a><a href="#radio">Receive SAGs by radio</a><a href="#tnc">Use the built-in TNC</a>
   <b>Save time next year</b><a href="#save">Save your event</a><a href="#open">Open a previous event</a><a href="#newroute">Use this year's route</a><a href="#file">Use an event on another laptop</a>
   <b>After the event</b><a href="#miles">See miles driven</a><a href="#report">Make a mileage report</a><a href="#cplog">Make a command post report</a><a href="#stations">Combine several control stations</a>
   <b>Help</b><a href="#fix">If something isn't working</a><a href="#credits">Credits</a>
@@ -198,7 +198,7 @@ footer { margin-top: 40px; color: var(--muted); }
   <div class="wide"><img src="display.jpg" alt="The visitor display with the course, the SAGs and their distance from the command post"></div>
 </section>
 <section id="radio" class="side">
-  <div><h3>Receive SAGs by radio, no internet</h3><p>You need a radio or TNC that can send received packets to the computer. Press <b>Settings</b> and find <b>APRS from a radio</b>. It is only there in Command Post mode.</p>
+  <div><h3>Receive SAGs by radio, no internet</h3><p>You need a radio or TNC that can send received packets to the computer. If yours can't, see <a href="#tnc">Use the built-in TNC</a>. Press <b>Settings</b> and find <b>APRS from a radio</b>. It is only there in Command Post mode.</p>
   <ol>
     <li>Press <b>USB / serial / Bluetooth</b>. For Direwolf, press <b>Direwolf / network</b>.</li>
     <li>Choose the radio's COM port.</li>
@@ -207,6 +207,17 @@ footer { margin-top: 40px; color: var(--muted); }
   </ol>
   <p class="tip">Turn on KISS or packet monitor in the radio's own menu. SAG NAV never transmits. With no radio, or if it misses a SAG, online APRS fills in by itself. That needs internet and your callsign in Settings.</p></div>
   <img src="radio.jpg" alt="Radio settings">
+</section>
+<section id="tnc" class="side">
+  <div><h3>Use the built-in TNC</h3><p>No TNC? SAG NAV can decode the radio's sound itself. Connect the radio's audio out to the laptop with a sound interface or an audio cable, and tune it to the APRS frequency (144.390 MHz in North America).</p>
+  <ol>
+    <li>In <b>APRS from a radio</b>, press <b>Built-in TNC</b>.</li>
+    <li>Choose the sound input the radio is connected to.</li>
+    <li>Open the squelch so you hear static, and turn the radio's volume until the meter says <b>Good</b>.</li>
+    <li>Watch the line below. It counts the packets heard.</li>
+  </ol>
+  <p class="tip">It only listens. If SAG NAV warns that the radio interface is also your computer's speaker, choose a different speaker in the computer's sound settings, so its voice can't go out over the air.</p></div>
+  <img src="builtin-tnc.jpg" alt="Built-in TNC settings with a volume meter">
 </section>
 
 <h2>Save time next year</h2>

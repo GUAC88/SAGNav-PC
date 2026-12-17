@@ -503,6 +503,8 @@ class Listener:
             self.push({"type": "final", "text": text if text else vosk_text, "engine": "whisper" if text else "vosk"})
 
         try:
+            with _sound_lock:
+                _sound_users.add(self)
             with sd.RawInputStream(samplerate=16000, blocksize=4000, dtype="int16", channels=1, callback=cb):
                 self.push({"type": "listening", "on": True, "whisper": has_whisper})
                 last_partial = ""
@@ -535,6 +537,8 @@ class Listener:
                             self.push({"type": "partial", "text": p})
         except Exception as e:
             self.push({"type": "error", "text": f"Microphone error: {e}"})
+        with _sound_lock:
+            _sound_users.discard(self)
         self.push({"type": "listening", "on": False})
 
 
@@ -643,7 +647,7 @@ class AprsIs:
                 self.sock.settimeout(75)  # servers send a keepalive every ~20 s
                 f = self.sock.makefile("rb")
                 f.readline()
-                login_line = f"user {login} pass -1 vers SAGNav 1.2.1 filter {filt}"
+                login_line = f"user {login} pass -1 vers SAGNav 1.2.2 filter {filt}"
                 self.sock.sendall((login_line + "\r\n").encode("ascii", "ignore"))
                 self.push({"type": "status", "text": f"Listening (receive only) via {host}", "ok": True})
                 n = 0
@@ -725,7 +729,7 @@ class AprsIs:
             return []
         url = "https://api.aprs.fi/api/get?" + urllib.parse.urlencode(
             {"name": ",".join(names), "what": "loc", "apikey": key, "format": "json"})
-        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2.1 (desktop navigation app)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2.2 (desktop navigation app)"})
         with urllib.request.urlopen(req, timeout=10) as r:
             j = json.loads(r.read().decode("utf-8"))
         if j.get("result") != "ok":
@@ -817,8 +821,106 @@ class PacketStream:
         return out
 
 
+# The sound system keeps the list of devices it saw when it started. Starting it again finds one plugged in since,
+# but stops every sound input in use, so that is only done while nothing is listening.
+_sound_lock = threading.Lock()
+_sound_users = set()
+
+
+def sound_inputs(fresh=False):
+    """The computer's sound inputs: [{"name", "index", "rate", "channels", "speaker"}]"""
+    import sounddevice as sd
+    with _sound_lock:
+        if fresh and not _sound_users:
+            sd._terminate()
+            sd._initialize()
+        apis, devs = sd.query_hostapis(), sd.query_devices()
+    # Windows lists every device once per sound system; WASAPI has the full names and the real sample rate
+    api = next((i for i, a in enumerate(apis) if "WASAPI" in a["name"]), None)
+    if api is None:
+        api = sd.default.hostapi if sd.default.hostapi >= 0 else 0
+    speaker = apis[api]["default_output_device"] if api < len(apis) else -1
+    gear = lambda name: name[name.find("(") + 1:name.rfind(")")] if "(" in name else name
+    out_gear = gear(devs[speaker]["name"]) if 0 <= speaker < len(devs) else None
+    seen, out = set(), []
+    for i, d in enumerate(devs):
+        if d["hostapi"] == api and d["max_input_channels"] > 0 and d["name"] not in seen:
+            seen.add(d["name"])
+            out.append({"name": d["name"], "index": i, "rate": int(d["default_samplerate"] or 48000),
+                        "channels": min(2, d["max_input_channels"]), "speaker": not LINUX and gear(d["name"]) == out_gear})
+    return out
+
+
+class SoundTnc:
+    """The built-in TNC: the radio's sound, from a sound input, decoded by softtnc.py.
+    Only an input is ever opened, so it makes no sound and cannot key a radio."""
+
+    def __init__(self, name, level):
+        import queue
+        import sounddevice as sd
+        import softtnc
+        dev = next((d for d in sound_inputs(fresh=True) if d["name"] == name), None)
+        if not dev:
+            raise LookupError("not connected")
+        self.level, self.heard_at, self.level_at, self.peak = level, time.time(), 0.0, 0.0
+        self.audio = queue.Queue(maxsize=200)
+        # a stereo input is decoded as two radios, so it doesn't matter which side the cable uses
+        self.tncs = [softtnc.Tnc(dev["rate"]) for _ in range(dev["channels"])]
+        self.recent = {}
+
+        def cb(data, frames, t, status):
+            try:
+                self.audio.put_nowait(data.copy())
+            except queue.Full:
+                pass  # the computer can't keep up for a moment: skip some sound instead of falling behind
+        self.Empty = queue.Empty
+        with _sound_lock:
+            _sound_users.add(self)
+        try:
+            self.stream = sd.InputStream(device=dev["index"], samplerate=dev["rate"], channels=dev["channels"],
+                                         dtype="float32", blocksize=dev["rate"] // 10, callback=cb)
+            self.stream.start()
+        except Exception:
+            self.close()
+            raise
+
+    def read(self):
+        """-> packets finished since the last call"""
+        try:
+            data = self.audio.get(timeout=1)
+        except self.Empty:
+            if time.time() - self.heard_at > 6 or not self.stream.active:
+                raise ConnectionError("the sound stopped")
+            return []
+        now = self.heard_at = time.time()
+        self.peak = max(self.peak, float(abs(data).max()))
+        if now - self.level_at > 0.5:
+            self.level(self.peak)
+            self.level_at, self.peak = now, 0.0
+        out = []
+        for i, tnc in enumerate(self.tncs):
+            for f in tnc.feed(data[:, i]):
+                text = ax25_to_text(f)
+                if text and now - self.recent.get(text, 0) > 1:
+                    out.append(text)
+                if text:
+                    self.recent[text] = now
+        if len(self.recent) > 200:
+            self.recent = {k: t for k, t in self.recent.items() if now - t < 5}
+        return out
+
+    def close(self):
+        stream = getattr(self, "stream", None)
+        try:
+            if stream:
+                stream.close()
+        finally:
+            with _sound_lock:
+                _sound_users.discard(self)
+
+
 class AprsRadio:
-    """APRS heard off the air, from a serial TNC/radio or a network TNC such as Direwolf.
+    """APRS heard off the air: from a serial TNC/radio, a network TNC such as Direwolf, or the built-in TNC.
     Receive only: this class never writes to the port, so it cannot transmit."""
 
     def __init__(self, push, aprs):
@@ -834,6 +936,8 @@ class AprsRadio:
                 return "pyserial not installed"
             if not cfg.get("port"):
                 return "Choose the radio's COM port"
+        if cfg.get("kind") == "sound" and not cfg.get("sound"):
+            return "Choose the sound input your radio is connected to"
         self.count = 0
         # each connection gets its own stop flag, so an old one that is slow to close can't come back
         self.stop_evt = threading.Event()
@@ -859,6 +963,13 @@ class AprsRadio:
             if "could not open" in text and "PermissionError" in text:
                 return f"{port} is in use by another program. Close it and this will connect by itself."
             return f"{port} is not connected. Plug the radio in and this will connect by itself."
+        if cfg.get("kind") == "sound":
+            name = cfg["sound"]
+            if isinstance(e, (LookupError, ConnectionError)):
+                return f"{name} is not connected. Plug it in and this will connect by itself."
+            how = ("Check that another program isn't using it." if LINUX else "Another program may be using it, or Windows may be "
+                   "blocking it: open Windows Settings, Privacy, Microphone, and let desktop apps use the microphone.")
+            return f"{name} can't be opened. {how}"
         return (f"Nothing is answering at {cfg.get('host')}:{cfg.get('tcpPort')}. "
                 "Start Direwolf (or your TNC program) and this will connect by itself.")
 
@@ -887,8 +998,31 @@ class AprsRadio:
             return data
         return f"{host}:{port}", read, sock.close
 
+    def _run_sound(self, cfg, stop):
+        import aprslib
+        while not stop.is_set():
+            tnc = None
+            try:
+                tnc = SoundTnc(cfg["sound"], lambda v: self.push({"type": "rlevel", "peak": round(v, 4)}))
+                self._status("Built-in TNC listening. Waiting for packets…", True)
+                while not stop.is_set():
+                    for line in tnc.read():
+                        if self.aprs._packet(aprslib, line, "radio"):
+                            self.count += 1
+                            self._status(f"Built-in TNC: {self.count} packets heard, last from {line.split('>')[0]}", True)
+            except Exception as e:
+                if not stop.is_set():
+                    self._status(self._explain(cfg, e), False)
+                    stop.wait(5)
+            finally:
+                if tnc:
+                    tnc.close()
+        self._status("Off", False)
+
     def _run(self, cfg, stop):
         import aprslib
+        if cfg.get("kind") == "sound":
+            return self._run_sound(cfg, stop)
         while not stop.is_set():
             close = None
             try:
@@ -1007,6 +1141,14 @@ class Api:
         if DEMO:
             return "not used in the demo"
         return self.radio.start(cfg or {})
+
+    def radio_sounds(self):
+        """Sound inputs for the built-in TNC."""
+        try:
+            return [{"name": d["name"], "speaker": d["speaker"]} for d in sound_inputs(fresh=True)]
+        except Exception as e:
+            self.radio._status(f"The computer's sound inputs can't be read: {e}", False)
+            return []
 
     def radio_stop(self):
         self.radio.stop()
@@ -1252,7 +1394,7 @@ class Api:
             "q": q, "format": "jsonv2", "limit": 8, "countrycodes": "us", "addressdetails": 1,
             "viewbox": "-103.05,37.05,-94.4,33.6", "bounded": 1,
         })
-        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2.1 (personal navigation app)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2.2 (personal navigation app)"})
         try:
             with urllib.request.urlopen(req, timeout=8) as r:
                 return json.loads(r.read().decode("utf-8"))
@@ -1321,6 +1463,7 @@ def selftest():
     t("whisper", lambda: (Whisper().load("fast") and Whisper.available()))
     t("piper", lambda: (Speaker()._voice(Speaker.available()[0]) and Speaker.available()))
     t("microphone", lambda: str(__import__("sounddevice").query_devices(kind="input")["name"]))
+    t("built-in TNC", lambda: str(__import__("softtnc").Tnc(48000).feed([0.0] * 4800)) + f" {len(sound_inputs())} sound inputs")
     t("aprslib", lambda: __import__("aprslib").parse("N0CALL>APRS:!3529.00N/09731.00W>test")["latitude"])
     t("serial", lambda: len(serial.tools.list_ports.comports()) if serial else "missing")
     with open(os.path.join(DATA_ROOT, "selftest.txt"), "w", encoding="utf-8") as fh:

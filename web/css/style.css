@@ -240,6 +240,13 @@ body:not(.cp) #demo-tag { bottom: auto; top: 12px; left: 50%; transform: transla
 #rt-key button.sel { background: var(--panel2); font-weight: 700; }
 #rt-key i { flex: none; width: 24px; height: 8px; border-radius: 4px; }
 #rt-key span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cprmeter { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 15px; }
+.cprmeter i { flex: 1; height: 14px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line); overflow: hidden; }
+.cprmeter b { display: block; height: 100%; width: 0; background: #2e7d32; }
+.cprmeter b.low { background: #7a8794; }
+.cprmeter b.loud { background: #c62828; }
+#cpr-leveltext { min-width: 76px; }
+.cprwarn { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: #ffb02033; border-left: 5px solid var(--warn); }
 .asbib { flex: 0 1 130px !important; }
 .asinfo { margin: 6px 0; }
 .aslink { border: 0; padding: 4px 0; background: none; color: var(--accent); font: inherit; font-size: 15px; text-decoration: underline; cursor: pointer; }
