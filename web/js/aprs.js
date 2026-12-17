@@ -77,8 +77,15 @@ const Aprs = (() => {
   // the course changed: widen/move the area filter
   function routeChanged() { if (netOn() && buildFilter() !== filterSent) connect(); }
 
+  // Connected but nothing heard yet (a new install, say): explain the empty map, until the first station appears
+  function note() {
+    const none = new Set(), empty = netOn() && status.ok && !Demo.on() && !Object.values(st).some(s => shown(s, none))
+      && (CommandPost.on() || $('sag-panel').classList.contains('hidden'));   // the open SAG list says it itself
+    $('aprs-note').classList.toggle('hidden', !empty);
+    if (empty) $('aprs-note').textContent = `APRS is connected. ${allMode() ? 'Stations' : 'SAGs'} appear as they transmit, which can take 10 to 30 minutes.`;
+  }
   function setStatus(s) {
-    status = s; CommandPost.onNet(s);
+    status = s; CommandPost.onNet(s); note();
     $('aprs-status').textContent = 'Status: ' + s.text;
     const chip = $('chip-aprs');
     chip.classList.toggle('hidden', !active());
@@ -265,6 +272,7 @@ const Aprs = (() => {
     const now = Date.now();
     $('sag-panel').classList.toggle('hidden', !active() || !S.settings.sagPanel);
     $('btn-sags').classList.toggle('hidden', !active());
+    note();
     $('sag-filter').classList.toggle('on', filtering);
     const nHidden = (S.settings.aprsHidden || []).length;
     $('sag-filter').textContent = nHidden ? `Filter (${nHidden} hidden)` : 'Filter';
@@ -278,7 +286,7 @@ const Aprs = (() => {
     // "All APRS": every other station heard in Oklahoma, nearest first (the map shows them all; the list shows the closest 60)
     const others = byDistance(allOthers).slice(0, 60);
     if (!sags.length && !others.length) {
-      box.innerHTML = `<div class="hint">${all ? 'No stations heard yet in Oklahoma (positions arrive within a few minutes).' : !team().length ? 'Add SAG callsigns in Settings → APRS, or press All APRS.' : nHidden ? 'No monitored SAGs heard yet. Press Filter to choose which to show.' : 'No SAG positions heard yet.'}</div>`;
+      box.innerHTML = `<div class="hint">${all ? 'No stations heard yet in Oklahoma (they appear as they transmit, which can take 10 to 30 minutes).' : !team().length ? 'Add SAG callsigns in Settings → APRS, or press All APRS.' : nHidden ? 'No monitored SAGs heard yet. Press Filter to choose which to show.' : 'No SAGs heard yet. They appear as they transmit, which can take 10 to 30 minutes.'}</div>`;
       return;
     }
     const more = allOthers.length > others.length ? `<div class="hint" style="padding:6px 14px">Nearest ${others.length} of ${allOthers.length} stations listed — all are on the map.</div>` : '';

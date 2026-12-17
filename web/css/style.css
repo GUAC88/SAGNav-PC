@@ -30,6 +30,7 @@ button { cursor: pointer; }
   font-size: 34px; font-weight: 700; padding: 22px 36px; border-radius: 16px; box-shadow: 0 6px 24px #0007; }
 
 /* chips + map buttons */
+#aprs-note { position: absolute; top: 66px; right: 14px; z-index: 4; max-width: 300px; padding: 10px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 8px #0004; font-size: 15px; line-height: 1.4; pointer-events: none; }
 #chips { position: absolute; top: 14px; right: 14px; z-index: 4; display: flex; gap: 8px; }
 .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 8px 14px; font-size: 15px; box-shadow: 0 2px 8px #0004; }
 .chip.ok { border-color: var(--go); } .chip.warn { border-color: var(--warn); } .chip.bad { border-color: var(--bad); }
