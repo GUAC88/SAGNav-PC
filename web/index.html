@@ -59,8 +59,8 @@
 
 <!-- map controls -->
 <div id="mapbtns">
-  <button id="btn-zoomin" class="round" title="Zoom in (+)">＋</button>
-  <button id="btn-zoomout" class="round" title="Zoom out (−)">－</button>
+  <button id="btn-zoomin" class="round" title="Zoom in (+)">+</button>
+  <button id="btn-zoomout" class="round" title="Zoom out (−)">−</button>
   <button id="btn-orient" class="round" title="Heading up / North up">⬆</button>
   <button id="btn-overview" class="round" title="Show whole route">⤢</button>
   <button id="btn-center" class="round hidden" title="Re-center (Space)">◎</button>
@@ -75,7 +75,7 @@
   <div class="stat ev"><div id="ev-next" class="big">--</div><div class="lbl" id="ev-next-lbl">next checkpoint</div></div>
   <div class="spacer"></div>
   <button id="btn-reverse" class="bbtn ev rev" title="Reverse course (R)">⇄ Reverse</button>
-  <button id="btn-addcp" class="bbtn ev" title="Add a checkpoint where you are (C)">＋ CP</button>
+  <button id="btn-addcp" class="bbtn ev" title="Add a checkpoint where you are (C)">+ CP</button>
   <button id="btn-sags" class="bbtn hidden" title="Show/hide SAG positions">📡</button>
   <button id="btn-search" class="bbtn nev" title="Search (/ or Ctrl+F)">🔍 <span>Search</span></button>
   <button id="btn-routes" class="bbtn">🗺 <span>Routes</span></button>
@@ -91,7 +91,7 @@
 <aside id="d-routes" class="drawer">
   <header><h2>Routes</h2><button class="close" data-close="d-routes">✕</button></header>
   <div class="drawer-body">
-    <label class="bigbtn primary" for="file-in">＋ Import route file</label>
+    <label class="bigbtn primary" for="file-in">+ Import route file</label>
     <input id="file-in" type="file" multiple accept=".gpx,.kml,.kmz,.geojson,.json,.tcx,.csv,.txt" hidden>
     <p class="hint">GPX, KML, KMZ, GeoJSON, TCX or CSV. You can also drag files onto the window.</p>
     <div id="route-list"></div>
@@ -113,8 +113,8 @@
         <h4>Checkpoints <span class="hint">(course miles from the start)</span></h4>
         <div id="ev-cps"></div>
         <div class="row">
-          <button id="ev-add-here" class="btn">＋ At my location</button>
-          <button id="ev-add-pin" class="btn">＋ At dropped pin</button>
+          <button id="ev-add-here" class="btn">+ At my location</button>
+          <button id="ev-add-pin" class="btn">+ At dropped pin</button>
         </div>
       </div>
       <h4>Turns</h4>
@@ -169,7 +169,7 @@
       <button data-v="off">Off</button>
       <button data-v="on">On — SAG / support vehicle</button>
     </div>
-    <p class="hint">Shows course mile markers and checkpoints, a big ⇄ Reverse button (or R key) to turn back along the course at any time, and ＋ CP (or C key) to mark a checkpoint where you are.</p>
+    <p class="hint">Shows course mile markers and checkpoints, a big ⇄ Reverse button (or R key) to turn back along the course at any time, and + CP (or C key) to mark a checkpoint where you are.</p>
 
     <h3>Command Post mode</h3>
     <div class="seg" id="cpmode">
@@ -337,7 +337,7 @@
 </div>
 <div id="placecard" class="hidden">
   <div class="pc-body"><div id="pc-name"></div><div id="pc-sub" class="hint"></div></div>
-  <button id="pc-cp" class="bigbtn ev">＋ Checkpoint</button>
+  <button id="pc-cp" class="bigbtn ev">+ Checkpoint</button>
   <button id="pc-here" class="bigbtn primary">I'm here</button>
   <button id="pc-rider" class="bigbtn">Rider here</button>
   <button id="pc-go" class="bigbtn primary">▶ Navigate here</button>

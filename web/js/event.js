@@ -226,7 +226,7 @@ const EventMode = (() => {
         <div class="cpn" title="Click to rename">${esc(c.name)}${c.off > 150 ? ' <span class="hint">(off course)</span>' : ''}</div>
         <button class="btn cp-go" title="Drive to this checkpoint">Go</button>
         <button class="btn cp-del" title="Delete">✕</button>
-      </div>`).join('') : '<p class="hint">No checkpoints yet. Add them with the buttons below, or right-click the map on the course and choose “＋ Checkpoint”. Waypoints in the route file are picked up automatically.</p>';
+      </div>`).join('') : '<p class="hint">No checkpoints yet. Add them with the buttons below, or right-click the map on the course and choose “+ Checkpoint”. Waypoints in the route file are picked up automatically.</p>';
     box.querySelectorAll('.cpitem').forEach(el => {
       const c = cps[+el.dataset.i];
       el.querySelector('.cp-go').onclick = () => goToCheckpoint(c);

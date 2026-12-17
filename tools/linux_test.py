@@ -69,7 +69,11 @@ def drive():
         api.keep_awake(True); time.sleep(1); api.keep_awake(False); check("keep awake on and off", True)
         check("ports list", isinstance(api.list_ports(), list), str(api.list_ports()))
         check("documents folder", os.path.isabs(oknav.documents_dir()), oknav.documents_dir())
-        r = api.display_open(); time.sleep(8); check("visitor display opens", bool(r.get("ok")) and oknav.display is not None, str(r)); check("visitor display lists the SAGs", "SAG 1" in (oknav.display.evaluate_js("document.body.innerText") or "")); api.display_close(); time.sleep(2)
+        js("document.getElementById('cp-display').click()"); time.sleep(10)
+        text = oknav.display.evaluate_js("document.body.innerText") or ""
+        check("visitor display lists the SAGs", "SAG 1" in text, repr(text)[:120]); api.display_close(); time.sleep(2)
+        js("document.getElementById('cp-display').click()"); time.sleep(8)
+        check("visitor display opens again", "SAG 1" in (oknav.display.evaluate_js("document.body.innerText") or "")); api.display_close(); time.sleep(2)
         check("offline map file", True, str(os.path.exists(os.path.join(ROOT, "web/offline/oklahoma.pmtiles"))))
     except Exception:
         import traceback; traceback.print_exc(); fails.append("crash")

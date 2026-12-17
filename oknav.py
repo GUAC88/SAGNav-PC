@@ -1062,6 +1062,8 @@ class Api:
             others = [s["i"] for s in infos if not s["main"]]
             pick = int(screen) if str(screen).isdigit() and int(screen) < len(infos) else (others[0] if others else None)
             full = pick is not None and not infos[pick]["main"]
+            if LINUX:
+                qt_second_window()
             w = webview.create_window(
                 "SAG NAV visitor display", os.path.join(WEB_DIR, "display.html"), js_api=DisplayApi(self),
                 width=1100, height=700, fullscreen=full, focus=False,
@@ -1348,6 +1350,18 @@ def clear_stale_cache(profile=os.path.join(os.path.dirname(USER_DIR), "pywebview
             fh.write(stamp)
     except OSError:
         pass
+
+
+def qt_second_window():
+    """pywebview gives every Qt window the same storage folder, but Qt lets only one window use it, so the
+    visitor display would stay blank. The main window already has the folder; later windows store nothing."""
+    from webview.platforms import qt
+
+    class Unstored(qt.QWebEngineProfile):
+        def __init__(self, *args):
+            super().__init__()
+    if qt.QWebEngineProfile.__name__ != "Unstored":
+        qt.QWebEngineProfile = Unstored
 
 
 def reset_demo():
