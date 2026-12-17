@@ -124,6 +124,17 @@ DEVELOPER
   Run from source: pythonw oknav.py   (pip install pywebview pyserial piper-tts vosk sounddevice faster-whisper aprslib)
   Rebuild the exe after changing oknav.py: tools\build_exe.ps1  (web\ files need no rebuild)
 
+SEVERAL DISTANCES
+=================
+Import every distance's route file together and they all show on the map, each in its own color with its name.
+Tick or untick them in Routes. Where they share a road the colors run side by side.
+
+START EVENT AND SEVERAL CONTROL STATIONS
+========================================
+On the Command Post board, press Start event when the net opens and Stop event when it closes. Reports use those hours.
+With more than one control station: Reports > type each station's name > Save this station's file. On one laptop, press
+Add other stations' files. Both reports then cover every station, and nothing is counted twice.
+
 LINUX
 =====
 Needs Ubuntu 22.04, Debian 12, or newer or Arch and distributions based on it (Fedora should work, but is not tested).

@@ -37,15 +37,15 @@ footer { margin-top: 40px; color: var(--muted); }
 <button class="print" onclick="print()">Print</button>
 <img class="logo" src="logo.png" alt="">
 <h1>SAG NAV</h1>
-<p class="by">How to do things, with pictures. Created by KJ5JDO.</p>
+<p class="by">How to do things, with pictures. Created by KJ5JDO. Version 1.2.1.</p>
 <p>Find your task below. The pink numbers in each picture match the numbered steps beside it.</p>
 
 <nav aria-label="Contents">
   <b>Start here</b><a href="#main">The main screen</a>
-  <b>In a SAG vehicle</b><a href="#route">Load a route</a><a href="#gps">Connect your GPS</a><a href="#event">Turn on Event mode</a><a href="#drive">Drive the course</a><a href="#sags">See the other SAGs</a>
-  <b>At the command post</b><a href="#cp">Turn on Command Post mode</a><a href="#loc">Set your location</a><a href="#board">Read the board</a><a href="#close">Send a SAG to a rider</a><a href="#visitor">Show visitors the map</a><a href="#radio">Receive SAGs by radio</a>
+  <b>In a SAG vehicle</b><a href="#route">Load a route</a><a href="#distances">Show every distance</a><a href="#gps">Connect your GPS</a><a href="#event">Turn on Event mode</a><a href="#drive">Drive the course</a><a href="#sags">See the other SAGs</a>
+  <b>At the command post</b><a href="#cp">Turn on Command Post mode</a><a href="#loc">Set your location</a><a href="#startstop">Start and stop the event</a><a href="#board">Read the board</a><a href="#close">Send a SAG to a rider</a><a href="#visitor">Show visitors the map</a><a href="#radio">Receive SAGs by radio</a>
   <b>Save time next year</b><a href="#save">Save your event</a><a href="#open">Open a previous event</a><a href="#newroute">Use this year's route</a><a href="#file">Use an event on another laptop</a>
-  <b>After the event</b><a href="#miles">See miles driven</a><a href="#report">Make a mileage report</a><a href="#cplog">Make a command post report</a>
+  <b>After the event</b><a href="#miles">See miles driven</a><a href="#report">Make a mileage report</a><a href="#cplog">Make a command post report</a><a href="#stations">Combine several control stations</a>
   <b>Help</b><a href="#fix">If something isn't working</a>
 </nav>
 
@@ -72,6 +72,16 @@ footer { margin-top: 40px; color: var(--muted); }
   </ol>
   <p class="tip">Rest stops saved in the file show up as checkpoints by themselves.</p></div>
   <img src="routes.jpg" alt="Routes panel">
+</section>
+<section id="distances" class="wide">
+  <h3>Show every distance</h3><p>For an event with several distances, each with its own file.</p>
+  <ol>
+    <li>Press <b>Import route file</b> and choose all the files together (hold <b>Ctrl</b> and click each one).</li>
+    <li>Or tick the ones you want in the list. Untick one to hide it.</li>
+    <li>The key on the map shows each route's color. Click a name to select that route.</li>
+  </ol>
+  <img src="distances.jpg" alt="Three distances on the map, each in its own color">
+  <p class="tip">Where routes share a road, their colors run side by side. The selected route is the one <b>Start</b> drives. Saving your event saves every distance.</p>
 </section>
 <section id="gps" class="side">
   <div><h3>Connect your GPS</h3><p>Plug in the GPS, then press <b>Settings</b> and scroll down to <b>GPS source</b>.</p>
@@ -136,6 +146,16 @@ footer { margin-top: 40px; color: var(--muted); }
   </ol>
   <p class="tip">A little off? Drag the blue CP marker on the map.</p></div>
   <img src="savespot.jpg" alt="Naming the location">
+</section>
+<section id="startstop" class="side">
+  <div><h3>Start and stop the event</h3><p>Do this when you open and close the radio net, so the reports cover exactly those hours.</p>
+  <ol>
+    <li>Press <b>Start event</b> when the net opens.</li>
+    <li>Press <b>Stop event</b> when the net closes, then <b>Stop event</b> again to confirm.</li>
+    <li>Press <b>Make reports</b>.</li>
+  </ol>
+  <p class="tip">Forgot to press Start? You can still type the right times in Reports.</p></div>
+  <img src="startstop.jpg" alt="Start event button">
 </section>
 <section id="board" class="wide">
   <h3>Read the board</h3>
@@ -213,7 +233,7 @@ footer { margin-top: 40px; color: var(--muted); }
 </section>
 <section id="newroute" class="side">
   <div><h3>Use this year's route</h3>
-  <p>Open the event, press <b>Events</b>, then <b>Use a new route file</b>, and choose the new file.</p>
+  <p>Open the event, press <b>Events</b>, then <b>Use a new route file</b>, and choose the new file. If the event has several distances, choose all the new files together.</p>
   <ol><li>Check the summary, then press <b>OK</b>.</li></ol>
   <p>Checkpoints come from the new file. If it has none, last year's are kept where they are still on the course. Last year's route stays in your Routes list.</p></div>
   <img src="newroute.jpg" alt="Route updated summary">
@@ -232,7 +252,7 @@ footer { margin-top: 40px; color: var(--muted); }
   <div><h3>See miles driven</h3><p>Press <b>Reports</b>. SAGs on your list are recorded by themselves whenever SAG NAV is open and hears them.</p>
   <ol>
     <li>Choose the day.</li>
-    <li>Set the start and end time of the event, to leave out the drive there and back.</li>
+    <li>Check the times. They are filled in from <b>Start event</b> and <b>Stop event</b>. Change them if you need to.</li>
     <li>Read the miles. Untick any SAG you don't want.</li>
     <li>Press <b>Show on map</b> to see where they drove.</li>
   </ol></div>
@@ -262,8 +282,21 @@ footer { margin-top: 40px; color: var(--muted); }
   </ol>
   <p class="tip">The log is kept for you while Command Post mode is on. It shows rider locations and medical calls, so think about who you share it with.</p></div>
   <img src="cplog.jpg" alt="Command post log in the Reports panel"></div>
-  <p>It shows what each rider needed, when they were reported, who went, and how long it took. SAGs that went quiet are logged too.</p>
+  <p>It shows what each rider needed, when they were reported, who went, and how long it took. The full log below it lists who, what, when, where and why for everything that happened.</p>
+  <p>To add a rider number or details such as “broken chain”, fill in the two boxes under <b>Rider needs help</b>, or add them to the call later.</p>
   <div class="wide"><img src="cpreport.jpg" alt="A finished command post report"></div>
+</section>
+
+<section id="stations" class="side">
+  <div><h3>Combine several control stations</h3><p>For events with more than one command post. Press <b>Reports</b> on each laptop.</p>
+  <ol>
+    <li>On every laptop, type that station's name, such as Control 1.</li>
+    <li>On the other laptops, press <b>Save this station's file</b>. Save it to a USB stick or email it.</li>
+    <li>On the laptop making the reports, press <b>Add other stations' files</b> and choose them all.</li>
+  </ol>
+  <p>Now make both reports as usual. They cover every station.</p>
+  <p class="tip">A position heard by two stations is counted once. If two stations logged what may be the same rider, the report says so. The files include rider locations and medical calls.</p></div>
+  <img src="stations.jpg" alt="Control station buttons in the Reports panel">
 </section>
 
 <h2 id="fix">If something isn't working</h2>

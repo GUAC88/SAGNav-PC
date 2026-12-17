@@ -18,7 +18,13 @@ main { flex: 1; min-height: 0; display: flex; }
 /* the SAG list sits beside the map, never over it; the type shrinks as SAGs are added so all of them fit */
 #side { width: clamp(240px, 21vw, 420px); flex: none; border-left: 1px solid var(--line); padding: 0 1.1vw; overflow: hidden; font-size: clamp(12px, calc(78vh / var(--n, 6) / 3.6), 1.5vw); }
 #side h2 { margin: 0; padding: 1.4vh 0; font-size: clamp(14px, 1.15vw, 22px); font-weight: 600; color: var(--muted); }
-#side:has(#list:empty) { display: none; }
+#side { display: flex; flex-direction: column; }
+#side:has(#list:empty):has(#routes:empty) { display: none; }
+#routes { margin-top: auto; padding: 1.2vh 0; border-top: 1px solid var(--line); }
+#routes:empty { display: none; }
+#routes > div { display: grid; grid-template-columns: auto 1fr auto; column-gap: .5em; align-items: center; padding: .2em 0; font-size: .85em; }
+#routes i { width: 1.5em; height: .5em; border-radius: .25em; }
+#routes b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #list > div { display: grid; grid-template-columns: auto 1fr auto; column-gap: .5em; align-items: baseline; padding: .45em 0; border-top: 1px solid var(--line); }
 #list i { width: .75em; height: .75em; border-radius: 50%; }
 #list b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -32,7 +38,7 @@ main { flex: 1; min-height: 0; display: flex; }
 </head>
 <body class="day">
 <header><h1 id="title">SAG NAV</h1><div id="clock"></div></header>
-<main><div id="map"></div><aside id="side"><h2 id="side-title"></h2><div id="list"></div></aside></main>
+<main><div id="map"></div><aside id="side"><h2 id="side-title"></h2><div id="list"></div><div id="routes"></div></aside></main>
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/pmtiles.js"></script>
 <script src="vendor/basemaps.js"></script>

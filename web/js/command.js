@@ -75,7 +75,7 @@ const CommandPost = (() => {
   const events = () => S.settings.cpEvents || [];
   let listing = false;
   function saveEvent(name) {
-    const data = { route: S.route ? S.route.id : null, routeName: S.route ? S.route.name : '' };
+    const many = Routes.multi(), data = { route: S.route ? S.route.id : null, routeName: many ? Routes.list().map(r => r.name).join(', ') : S.route ? S.route.name : '', routes: many ? Routes.ids() : undefined };
     for (const k of EVENT_KEYS) if (S.settings[k] !== undefined) data[k] = S.settings[k];
     S.settings.cpEvents = [{ name, saved: Date.now(), data: JSON.parse(JSON.stringify(data)) }, ...events().filter(e => e.name.toLowerCase() !== name.toLowerCase())];
     S.settings.cpEvent = name; saveSettings();
@@ -88,7 +88,11 @@ const CommandPost = (() => {
     S.settings.cpEvent = ev.name; saveSettings();
     EventMode.setOn(!!data.eventMode);
     let note = '';
-    if (data.route && S.routeIndex.some(r => r.id === data.route)) { if (!S.route || S.route.id !== data.route) await selectRoute(data.route); }
+    const have = (data.routes || []).filter(id => S.routeIndex.some(r => r.id === id)), lost = (data.routes || []).length - have.length;
+    S.settings.routesShown = have;
+    if (have.length && !have.includes(data.route)) data.route = have[0];
+    if (have.length && lost) note = ` ${lost} of its routes ${lost === 1 ? 'was' : 'were'} deleted, so import ${lost === 1 ? 'it' : 'them'} again.`;
+    if (data.route && S.routeIndex.some(r => r.id === data.route)) { if (!S.route || S.route.id !== data.route) await selectRoute(data.route); else { await Routes.refresh(); refreshRouteList(); } }
     else {
       if (data.route) note = ` Its route “${data.routeName}” was deleted, so import it again.`;
       clearRoute();
@@ -107,17 +111,28 @@ const CommandPost = (() => {
   async function newRoute(files) {
     if (!files.length) return;
     const old = S.route ? EventMode.checkpoints().map(c => ({ ...c })) : [], before = S.route && S.route.geom.length;
-    const r = await importFiles(files, true);
+    const was = Routes.multi() ? Routes.ids() : [], oldId = S.route && S.route.id, oldName = S.route && S.route.name, oldAll = Routes.checkpoints().map(c => ({ name: c.name, lon: c.lon, lat: c.lat }));
+    // with several new files, stay on the distance that was selected: the new one closest in length
+    const r = await importFiles(files, true, before ? (l) => l.reduce((a, b) => (Math.abs(b.len - before) < Math.abs(a.len - before) ? b : a)) : null);
     if (!r.id) return;   // importFiles has said what was wrong
+    if (r.n === 1 && was.length) await Routes.set(was.map(id => (id === oldId ? r.id : id)));   // the other distances stay
     const { fromNew, kept, gone } = await EventMode.carryOver(old);
+    for (const id of r.ids) if (id !== r.id) {   // the other new files get last time's checkpoints too, if they have none
+      const st = await Bridge.api.load_route(id), g = Nav.buildGeometry(st.points), near = (w, d) => { const s = Nav.snapGlobal(g, [w.lon, w.lat]); return s && s.d <= d; };
+      if ((st.waypoints || []).some(w => near(w, 250))) continue;
+      st.checkpoints = oldAll.filter(c => near(c, 400)).map((c, i) => ({ id: 'k' + i, ...c }));
+      await Bridge.api.save_route(st); Routes.forget(id);
+    }
+    await Routes.refresh(); refreshRouteList();
     const ev = events().find(e => e.name === S.settings.cpEvent);
-    if (ev) { ev.data.route = S.route.id; ev.data.routeName = S.route.name; saveSettings(); }
+    if (ev) { ev.data.route = S.route.id; ev.data.routes = Routes.multi() ? Routes.ids() : undefined; ev.data.routeName = Routes.multi() ? Routes.list().map(x => x.name).join(', ') : S.route.name; saveSettings(); }
     showEvents(false); setAuto(true); render();
     const mi = (m) => (m / MI).toFixed(1), many = (n) => `${n} checkpoint${n === 1 ? '' : 's'}`;
     const lines = [`${esc(S.route.name)}, ${mi(S.route.geom.length)} miles${before ? ` (was ${mi(before)})` : ''}`,
       fromNew ? `${many(fromNew)} from the new file` : kept ? `No checkpoints in the file, so ${many(kept)} carried over` : 'No checkpoints'];
     if (gone.length) lines.push(`${fromNew ? 'Not in the new file' : 'No longer on the course'}: ${esc(gone.join(', '))}`);
-    if (r.n > 1) lines.push(`The file has ${r.n} routes. If this is the wrong one, pick another in Routes and save the event.`);
+    if (r.n > 1) lines.push(`All ${r.n} routes are on the map: ${esc(Routes.list().map(x => x.name).join(', '))}`);
+    else if (was.length) lines.push(`Only ${esc(oldName)} was replaced. To replace every distance, choose all the new files together.`);
     const box = $('cp-place');
     box.classList.remove('hidden');
     box.innerHTML = `<b>${ev ? esc(ev.name) + ': route' : 'Route'} updated</b>${lines.map(l => `<p>${l}</p>`).join('')}<div class="cpplace"><button id="cp-save" class="btn">OK</button></div>`;
@@ -127,9 +142,11 @@ const CommandPost = (() => {
   async function saveFile(ev) {
     if (!Bridge.api.save_event_file) return toast('Saving to a file needs the updated desktop app');
     const { cpRadio, ...data } = ev.data, known = savedAs(data.cpPost);
-    let route = null;
+    let route = null; const others = [];
+    for (const id of data.routes || []) if (id !== data.route) { try { others.push(await Bridge.api.load_route(id)); } catch (e) { console.error(e); } }
+    delete data.routes;
     if (data.route) { try { route = await Bridge.api.load_route(data.route); } catch (e) { console.error(e); } }
-    const r = await Bridge.api.save_event_file(ev.name, JSON.stringify({ type: 'sagnav-event', version: 1, name: ev.name, saved: ev.saved, data, route, place: known ? known.name : '' }));
+    const r = await Bridge.api.save_event_file(ev.name, JSON.stringify({ type: 'sagnav-event', version: 1, name: ev.name, saved: ev.saved, data, route, others, place: known ? known.name : '' }));
     if (r.ok) toast('Saved ' + r.path); else if (r.error) toast('Could not save the file: ' + r.error);
   }
   // Check everything from the file before using any of it
@@ -142,15 +159,15 @@ const CommandPost = (() => {
     const data = { aprsCalls: str(d.aprsCalls, 5000), cpTitle: str(d.cpTitle, 200), aprsScope: d.aprsScope === 'all' ? 'all' : 'team', aprsOn: !!d.aprsOn, eventMode: !!d.eventMode,
       aprsHidden: Array.isArray(d.aprsHidden) ? d.aprsHidden.filter(c => typeof c === 'string') : undefined,
       cpPost: pt(d.cpPost) ? [d.cpPost[0], d.cpPost[1]] : undefined, cpQuiet: num(d.cpQuiet, 180) && d.cpQuiet >= 2 ? d.cpQuiet : undefined };
-    let route = null;
-    if (f.route) {
-      const r = f.route;
+    const readRoute = (r) => {
       if (!Array.isArray(r.points) || r.points.length < 2 || !r.points.every(pt)) throw new Error('its route is damaged');
-      route = { ...r, name: str(r.name, 200) || 'Route', source: str(r.source, 200) || '', km: num(r.km, 1e5) ? r.km : null, added: num(r.added, 1e11) ? r.added : Date.now() / 1000,
+      const route = { ...r, name: str(r.name, 200) || 'Route', source: str(r.source, 200) || '', km: num(r.km, 1e5) ? r.km : null, added: num(r.added, 1e11) ? r.added : Date.now() / 1000,
         waypoints: spots(r.waypoints).map(w => ({ ...w, name: str(w.name, 200) || '' })), id: /^[\w-]{1,40}$/.test(r.id) ? r.id : undefined };
       if (Array.isArray(r.checkpoints)) route.checkpoints = spots(r.checkpoints).map(c => ({ id: str(c.id, 40), name: str(c.name, 200) || 'Checkpoint', lon: c.lon, lat: c.lat }));
-    }
-    return { name: f.name.trim().slice(0, 60), saved: num(f.saved, 1e14) ? f.saved : Date.now(), data, route, place: str(f.place, 40) || '' };
+      return route;
+    };
+    const route = f.route ? readRoute(f.route) : null, others = (Array.isArray(f.others) ? f.others : []).filter(Boolean).slice(0, 20).map(readRoute);
+    return { name: f.name.trim().slice(0, 60), saved: num(f.saved, 1e14) ? f.saved : Date.now(), data, route, others, place: str(f.place, 40) || '' };
   }
   async function openFile(file) {
     let ev;
@@ -165,15 +182,18 @@ const CommandPost = (() => {
     $('cp-both').onclick = () => { let n = 2; const base = ev.name; while (events().some(e => e.name.toLowerCase() === ev.name.toLowerCase())) ev.name = `${base} (${n++})`; addEvent(ev); };
     $('cp-skip').onclick = () => place(false);
   }
-  async function addEvent({ name, saved, data, route, place: spot }) {
-    if (route) {
+  async function addEvent({ name, saved, data, route, others, place: spot }) {
+    const keep = async (route) => {
       // reuse the route if this computer already has the very same one, and never overwrite a different one
       let mine = null;
       if (route.id && S.routeIndex.some(r => r.id === route.id)) mine = await Bridge.api.load_route(route.id);
       const same = (a, b) => JSON.stringify([a.name, a.points, a.checkpoints]) === JSON.stringify([b.name, b.points, b.checkpoints]);
       if (mine && !same(mine, route)) delete route.id;
-      data.route = mine && route.id ? route.id : await Bridge.api.save_route(route);
-      data.routeName = route.name;
+      return mine && route.id ? route.id : Bridge.api.save_route(route);
+    };
+    if (route) {
+      data.route = await keep(route); data.routeName = [route, ...others].map(r => r.name).join(', ');
+      if (others.length) { data.routes = [data.route]; for (const r of others) data.routes.push(await keep(r)); }
       await refreshRouteList();
     } else { data.route = null; data.routeName = ''; }
     data.cpRadio = radio();
@@ -194,7 +214,7 @@ const CommandPost = (() => {
     const list = events();
     box.innerHTML = (list.length ? '<b>Open a previous event</b>' + list.map((e, i) => `<div class="cpplace"><button class="btn" data-i="${i}">${esc(e.name)}<span class="hint">${esc([e.data.routeName, 'saved ' + new Date(e.saved).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })].filter(Boolean).join(' · '))}</span></button><button class="btn" data-file="${i}" title="Save this event as a file for another computer">To file</button><button class="btn cpdel" data-del="${i}" title="Delete this saved event">✕</button></div>`).join('') : '')
       + '<div class="cpplace"><button id="cp-openfile" class="btn">Open event file</button></div><p><b>Save this setup</b></p><div class="cpplace"><input id="cp-evname" class="keyin" placeholder="Event name" aria-label="Event name" maxlength="60" spellcheck="false"><button id="cp-save" class="btn">Save</button></div>'
-      + '<p class="hint">Keeps the SAG callsigns, route, location, visitor title, alert time and radio.</p>'
+      + '<p class="hint">Keeps the SAG callsigns, every route on the map, location, visitor title, alert time and radio.</p>'
       + `<p><b>Route changed this year?</b></p><button id="cp-newroute" class="btn">Use a new route file${events().some(e => e.name === S.settings.cpEvent) ? ' for ' + esc(S.settings.cpEvent) : ''}</button>`;
     $('cp-openfile').onclick = () => $('cp-eventfile').click();
     box.querySelectorAll('[data-file]').forEach(el => el.onclick = () => saveFile(events()[+el.dataset.file]));
@@ -223,7 +243,7 @@ const CommandPost = (() => {
     const pts = Aprs.sags().map(s => [s.lon, s.lat]);
     if (post()) pts.push(post());
     pts.push(...Assist.spots());
-    if (!Aprs.sags().length && S.route) pts.push(...S.route.geom.pts);   // nobody heard yet: show the course
+    if (!Aprs.sags().length) Routes.list().forEach(r => pts.push(...r.geom.pts));   // nobody heard yet: show the course
     if (!pts.length) return;
     const b = new maplibregl.LngLatBounds(); pts.forEach(p => b.extend(p));
     map.fitBounds(b, { padding: 80, maxZoom: 14, bearing: 0, pitch: 0, duration: 800 });
@@ -238,7 +258,7 @@ const CommandPost = (() => {
   // ---------------------------------------------------------------- board
   function whereOnCourse(s) {
     const r = Aprs.rel(s);
-    return r && r.mile != null ? `Course mile ${r.mile.toFixed(1)}` : r && r.off != null ? `${fmtDist(r.off)} off course` : '';
+    return r && r.mile != null ? `${r.on ? r.on + ', mile' : 'Course mile'} ${r.mile.toFixed(1)}` : r && r.off != null ? `${fmtDist(r.off)} off course` : '';
   }
   function render() {
     if (!on() || !map) return;
@@ -257,6 +277,7 @@ const CommandPost = (() => {
       const text = `Not heard for ${quietMin()} minutes: ${newly.join(', ')}`;
       toast(text); Voice.say(text.replace(/-/g, ' ') + '.');
     }
+    EventClock.draw();
     Assist.tick();   // before the rows, so they show who just arrived
     const isQuiet = (r) => r.min >= quietMin(), missing = Aprs.missing();
     $('cp-sum').textContent = `${rows.length} heard · ${rows.filter(r => r.s.mph && !isQuiet(r)).length} moving · ${rows.filter(isQuiet).length} quiet`
@@ -346,12 +367,12 @@ const CommandPost = (() => {
   let showing = false, courseSent = null;
   async function sendDisplay() {
     if (!showing) return;
-    const g = S.route && S.route.geom, key = g ? S.route.id + ':' + g.pts.length : '';
+    const key = Routes.key();
     const state = { title: S.settings.cpTitle || (S.route ? S.route.name : 'SAG map'), source: S.activeSrc, theme: S.activeTheme, post: post(), postName: (savedAs(post()) || {}).name || '',
-      checkpoints: g && EventMode.on() ? EventMode.checkpoints().map(c => ({ name: c.name, lon: c.lon, lat: c.lat })) : [],
+      checkpoints: S.route && EventMode.on() ? Routes.checkpoints().map(c => ({ name: c.name, lon: c.lon, lat: c.lat })) : [],
       sags: Aprs.sags().map((s, i) => ({ id: s.call, name: Aprs.nameOf(s), lon: s.lon, lat: s.lat, color: Reports.COLORS[i % Reports.COLORS.length],
         trail: s.trail, where: whereOnCourse(s), away: post() ? fmtDist(Geo.dist(post(), [s.lon, s.lat])) : '', moving: !!s.mph, t: s.t })) };
-    if (key !== courseSent) { state.course = g ? g.pts : []; state.courseKey = key; courseSent = key; }
+    if (key !== courseSent) { state.course = Routes.snapshot(); state.courseKey = key; courseSent = key; }
     if (!(await Bridge.api.display_update(state))) { showing = false; displayUI(); }   // the window was closed
   }
   function displayUI() { $('cp-display').classList.toggle('on', showing); $('cp-display').textContent = showing ? 'Close visitor display' : 'Visitor display'; }
@@ -422,5 +443,5 @@ const CommandPost = (() => {
     Assist.wire(); radioUI(); apply(); radioConnect(); tick();
     setInterval(tick, 1000); setInterval(render, 5000);
   }
-  return { on, newRoute, openFile, radioOn, post: () => (on() ? post() : null), placing: () => placing || Assist.asking(), closePanels: () => { if (listing) showEvents(false); else place(false); }, quietMs: () => quietMin() * 60e3, wire, render, fit: () => setAuto(true), manualView: () => { if (on()) setAuto(false); }, onRadio, onNet, heardRadio, netOn: () => net };
+  return { on, newRoute, openFile, changed: () => { if (on()) { render(); sendDisplay(); } }, radioOn, post: () => (on() ? post() : null), placing: () => placing || Assist.asking(), closePanels: () => { if (listing) showEvents(false); else place(false); }, quietMs: () => quietMin() * 60e3, wire, render, fit: () => setAuto(true), manualView: () => { if (on()) setAuto(false); }, onRadio, onNet, heardRadio, netOn: () => net };
 })();

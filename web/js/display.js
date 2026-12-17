@@ -28,7 +28,7 @@
 
   const map = new maplibregl.Map({ container: 'map', style: { version: 8, sources: {}, layers: [] }, center: [-97.5, 35.5], zoom: 6.6,
     interactive: false, attributionControl: { compact: false } });
-  let state = null, styleKey = '', course = [], courseKey = null, fitKey = '', postMarker = null;
+  let state = null, styleKey = '', course = { routes: [], lanes: [] }, courseKey = null, fitKey = '', postMarker = null;
   const markers = {};
 
   function setStyle() {
@@ -41,8 +41,10 @@
       const font = state.source === 'offline' ? ['Noto Sans Medium'] : ['Noto Sans Bold'];
       for (const id of ['course', 'trails', 'cps']) map.addSource(id, { type: 'geojson', data: FC([]) });
       const round = { 'line-cap': 'round', 'line-join': 'round' };
-      map.addLayer({ id: 'course-case', type: 'line', source: 'course', layout: round, paint: { 'line-color': '#0b3d91', 'line-width': 10 } });
-      map.addLayer({ id: 'course', type: 'line', source: 'course', layout: round, paint: { 'line-color': '#4b9dff', 'line-width': 6 } });
+      // on shared roads every route has its own lane, side by side
+      const z = (f) => ['interpolate', ['linear'], ['zoom'], 8, f(4), 12, f(6), 16, f(9)];
+      map.addLayer({ id: 'course', type: 'line', source: 'course', layout: { ...round, 'line-sort-key': ['get', 'top'] }, paint: { 'line-color': ['get', 'color'],
+        'line-width': z((w) => ['+', ['*', w, ['get', 'n']], ['*', 4, ['-', 1, ['get', 'top']]]]), 'line-offset': z((w) => ['*', w, ['get', 'lane']]) } });
       map.addLayer({ id: 'trails', type: 'line', source: 'trails', layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': 0.75 } });
       map.addLayer({ id: 'cps', type: 'circle', source: 'cps', paint: { 'circle-radius': 9, 'circle-color': '#ff7a00', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
       map.addLayer({ id: 'cps-l', type: 'symbol', source: 'cps', layout: { 'text-field': ['get', 'name'], 'text-size': 18, 'text-font': font, 'text-offset': [0, 0.9], 'text-anchor': 'top' },
@@ -71,8 +73,12 @@
         el('span', 'more', [s.where, min < 2 ? (s.moving ? 'moving' : 'just heard') : `${min} min ago`].filter(Boolean).join(' · ')));
       return row;
     }));
+    $('routes').replaceChildren(...(course.routes.length > 1 ? course.routes : []).map(r => {
+      const row = document.createElement('div'), dot = document.createElement('i'), name = document.createElement('b'), mi = document.createElement('span');
+      dot.style.background = r.color; name.textContent = r.name; mi.textContent = r.mi + ' mi'; row.append(dot, name, mi); return row;
+    }));
     if (!map.getSource('cps')) return;
-    map.getSource('course').setData(FC(course.length > 1 ? [line(course)] : []));
+    map.getSource('course').setData(FC(course.lanes.map(({ pts, ...p }) => line(pts, p))));
     map.getSource('trails').setData(FC(state.sags.filter(s => s.trail.length > 1).map(s => line(s.trail, { color: s.color }))));
     map.getSource('cps').setData(FC(state.checkpoints.map(c => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c.lon, c.lat] }, properties: { name: c.name } }))));
     fit();
@@ -81,7 +87,7 @@
   function fit() {
     const pts = state.sags.map(s => [s.lon, s.lat]);
     if (state.post) pts.push(state.post);
-    const all = pts.concat(course);
+    const all = pts.concat(course.lanes.flatMap(l => l.pts));
     if (!all.length || map.isMoving()) return;
     const key = courseKey + '|' + state.sags.map(s => s.id).sort().join() + '|' + state.post + '|' + innerWidth + 'x' + innerHeight, view = map.getBounds();
     if (key === fitKey && pts.every(p => view.contains(p))) return;

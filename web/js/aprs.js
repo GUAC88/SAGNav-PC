@@ -230,11 +230,11 @@ const Aprs = (() => {
   function rel(s) {
     // position on the course, and how far ahead/behind us along the course (in the direction we're driving)
     if (!EventMode.on()) return null;
-    const c = EventMode.courseOf([s.lon, s.lat]);
+    const c = Routes.spot([s.lon, s.lat]);
     if (!c || c.off > 400) return c ? { off: c.off } : null;
     const me = EventMode.myCourse();
-    const out = { mile: c.along / MI };
-    if (me != null) { const d = (c.along - me) * EventMode.dir(); out.ahead = d; }
+    const other = c.r && S.route && c.r.id !== S.route.id, out = { mile: c.along / MI, on: Routes.multi() && c.r ? c.r.name : '' };
+    if (me != null && !other) { const d = (c.along - me) * EventMode.dir(); out.ahead = d; }
     return out;
   }
   let filtering = false;

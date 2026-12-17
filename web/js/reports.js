@@ -134,8 +134,8 @@ const Reports = (() => {
     const make = (offline) => new Promise((res, rej) => {
       const m = new maplibregl.Map({ container: box, style: offline ? offlineStyle('light') : ONLINE_STYLES.day, center: [-97.5, 35.5], zoom: 6,
         interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: 1.5, canvasContextAttributes: { preserveDrawingBuffer: true } });
-      const t = setTimeout(() => { m.remove(); rej(new Error('the map did not load')); }, 15000);
-      m.once('style.load', () => { clearTimeout(t); addTrackLayers(m, offline ? ['Noto Sans Medium'] : ['Noto Sans Bold']); res(m); });
+      const t = setInterval(() => { if (document.hidden) return; clearInterval(t); m.remove(); rej(new Error('the map did not load')); }, 15000);   // a hidden window doesn't draw: wait for it
+      m.once('style.load', () => { clearInterval(t); addTrackLayers(m, offline ? ['Noto Sans Medium'] : ['Noto Sans Bold']); res(m); });
     });
     let mp, offline = S.offline.available && (S.activeSrc === 'offline' || !(await checkOnline()));
     try {
@@ -143,11 +143,11 @@ const Reports = (() => {
       catch (e) { if (offline || !S.offline.available) throw e; offline = true; mp = await make(true); }
       const out = [];
       for (const v of views) {
-        mp.getSource('trk-course').setData(v.course ? lineFC(v.course) : FC([]));
+        mp.getSource('trk-course').setData(v.course ? FC(v.course.flatMap(c => lineFC(c).features)) : FC([]));
         mp.getSource('trk').setData(trackData(v.list));
         mp.getSource('trk-ends').setData(endData(v.list, v.list.length === 1));
         mp.fitBounds(v.bounds, { padding: 70, maxZoom: 15, duration: 0 });
-        await new Promise((res) => { const t = setTimeout(res, 20000); mp.once('idle', () => { clearTimeout(t); res(); }); mp.triggerRepaint(); });
+        await new Promise((res) => { const t = setInterval(() => { if (document.hidden) return; clearInterval(t); res(); }, 20000); mp.once('idle', () => { clearInterval(t); res(); }); mp.triggerRepaint(); });
         out.push(mp.getCanvas().toDataURL('image/jpeg', 0.88));
       }
       return { images: out, credit: 'Map © OpenStreetMap contributors · ' + (offline ? 'Protomaps' : 'OpenFreeMap © OpenMapTiles') };
@@ -157,7 +157,7 @@ const Reports = (() => {
   // ---------------------------------------------------------------- report files
   const fmtT = (t, withDay) => new Date(t).toLocaleString([], { ...(withDay ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' });
   const mi1 = (x) => x.toFixed(1);
-  const idOf = (m) => (m.call === ME ? 'own GPS' : m.call);
+  const idOf = (m) => (m.call === ME || m.call.startsWith(ME + '@') ? 'own GPS' : m.call);
   const estimated = (m) => m.gapMiles >= 0.05;
 
   // the frame every printed report shares
@@ -180,9 +180,9 @@ ${body}<p class="note">Made with SAG NAV, created by KJ5JDO</p></body></html>`;
     const overview = opts.overview ? picture('Map of every route driven') : '';
     const each = opts.each ? list.map(m => `<section><h2><i style="background:${m.color}"></i>${esc(m.name)} <small>${esc(idOf(m))}</small></h2>
       <p><b>${mi1(m.total())} miles</b> · ${fmtT(m.first, multi)} to ${fmtT(m.last, multi)}${estimated(m) ? ` · ${mi1(m.gapMiles)} mi estimated (dashed)` : ''}</p>${m.pic ? picture('Route driven by ' + m.name) : '<p>Did not move in this period.</p>'}</section>`).join('') : '';
-    return page(title, rng, `<table><thead><tr><th>SAG</th><th>Callsign</th><th class="r">Miles</th>${anyGap ? '<th class="r">Of which estimated</th>' : ''}<th>First heard</th><th>Last heard</th><th class="r">Positions</th></tr></thead><tbody>${rows}</tbody>
-<tfoot><tr><td colspan="2">Total</td><td class="r">${mi1(sum)}</td><td colspan="${anyGap ? 4 : 3}"></td></tr></tfoot></table>${overview}
-<p class="note">Miles are measured in straight lines between received positions, so a SAG that beacons rarely on curvy roads will read lower than its odometer.${anyGap ? ' Estimated miles are straight lines (dashed on the maps) across stretches with no positions for over 10 minutes.' : ''}${opts.course && pics.images.length ? ' The wide grey line is the event course.' : ''}</p>
+    return page(title, rng, Stations.note() + CPLog.hoursLine(multi) + `<table><thead><tr><th>Who</th><th>Callsign</th><th class="r">Miles</th>${anyGap ? '<th class="r">Of which estimated</th>' : ''}<th>First heard</th><th>Last heard</th><th class="r">Positions</th></tr></thead><tbody>${rows}</tbody>
+<tfoot><tr><td colspan="2">Total</td><td class="r">${mi1(sum)}</td><td colspan="${anyGap ? 4 : 3}"></td></tr></tfoot></table>${CPLog.answered(list, multi)}${overview}
+<p class="note">Miles are measured in straight lines between received positions, so a SAG that beacons rarely on curvy roads will read lower than its odometer.${anyGap ? ' Estimated miles are straight lines (dashed on the maps) across stretches with no positions for over 10 minutes.' : ''}${opts.course && pics.images.length ? ' The wide grey line is the event course.' : ''}${Stations.many() ? ' A position heard by more than one station is counted once.' : ''}</p>
 ${each}`);
   }
   // a leading = + - @ would run as a formula in Excel
@@ -207,32 +207,58 @@ ${each}`);
   const chosen = () => result.filter(m => !off.has(m.call));
   const ymd = (day) => day.split('-').map(Number);
 
-  function setDay(day) {
+  let auto = true;             // the times were filled in by the app, not typed
+  // the event's own hours that day, if Start event was pressed
+  async function useHours(day) {
+    if (!Bridge.api.log_load) return false;
+    const [y, m, d] = ymd(day), a = new Date(y, m - 1, d).getTime(), next = new Date(y, m - 1, d + 1).getTime();
+    const log = [...await Bridge.api.log_load(a, a + 36 * 3600e3), ...Stations.allLog()].filter(e => e.t >= a && e.t < a + 36 * 3600e3);
+    // an event starting the next day is not this day's; one that ran past midnight is
+    const late = new Set(log.filter(e => e.k === 'start' && e.t >= next).map(e => e.t)), first = Math.min(...late);
+    const h = EventClock.hours(log.filter(e => !late.size || e.t < first));
+    if (!h) return false;
+    const end = h.stop && !h.open ? h.stop : Math.min(Math.max(Date.now(), h.start), next - 60e3);
+    $('rp-from').value = local(h.start); $('rp-to').value = local(Math.max(end, h.stop || 0));
+    return true;
+  }
+  async function setDay(day) {
+    auto = true;
     const [y, m, d] = ymd(day);
     $('rp-from').value = local(new Date(y, m - 1, d, 0, 0).getTime());
     $('rp-to').value = local(new Date(y, m - 1, d, 23, 59).getTime());
+    await useHours(day);
   }
   async function open() {
     if (!Bridge.api.track_days) return toast('Reports need the updated desktop app');
     openDrawer('d-reports');
-    await flush();
+    await flush(); await CPLog.flush();
     const days = await Bridge.api.track_days(), keep = $('rp-day').value;
     $('rp-day').innerHTML = days.map(d => { const [y, m, n] = ymd(d); return `<option value="${d}">${new Date(y, m - 1, n).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</option>`; }).join('') || '<option value="">Nothing recorded yet</option>';
-    if (days.includes(keep)) $('rp-day').value = keep;
-    else if (days.length) setDay(days[0]);
-    if (!$('rp-from').value) setDay(dayOf(Date.now()));
+    if (days.includes(keep)) { $('rp-day').value = keep; if (auto) await setDay(keep); }
+    else if (days.length) await setDay(days[0]);
+    if (!$('rp-from').value) await setDay(dayOf(Date.now()));
     $('rp-title').placeholder = S.route ? S.route.name + ' SAG report' : 'SAG mileage report';
     $('rp-course').disabled = !S.route;
-    $('rp-course-name').textContent = S.route ? `(${S.route.name})` : '(select a route first)';
+    $('rp-course-name').textContent = S.route ? `(${Routes.multi() ? Routes.list().map(r => r.name).join(', ') : S.route.name})` : '(select a route first)';
     load();
   }
   async function load() {
     const [a, b] = range(), my = ++seq;
     if (!(a < b)) { result = []; return render('The end time must be after the start time.'); }
-    const [pts] = await Promise.all([Bridge.api.track_load(a, b), CPLog.load(a, b)]);
+    const pts = await Bridge.api.track_load(a, b);
     if (my !== seq) return;
-    result = measure(pts);
+    result = measure(Stations.tracks(pts, a, b));
+    await CPLog.load(a, b);
+    if (my !== seq) return;
+    Stations.render();
     render();
+  }
+  // show a period, used when another station's file is for a different day
+  async function show(a, b) {
+    const [x, y] = range();
+    if (!(a < y && b > x)) { if (!await useHours(dayOf(a))) { $('rp-from').value = local(a); $('rp-to').value = local(b); } $('rp-day').value = dayOf(a); auto = true; }
+    else if (auto) await useHours(dayOf(x));
+    await load();
   }
   function render(msg) {
     const list = chosen();
@@ -257,11 +283,11 @@ ${each}`);
     if (!list.length) return;
     const opts = { overview: $('rp-overview').checked, each: $('rp-each').checked, course: $('rp-course').checked && !!S.route };
     const rng = range(), title = $('rp-title').value.trim() || $('rp-title').placeholder;
-    const course = opts.course ? S.route.geom.pts : null;
+    const course = opts.course ? (Routes.multi() ? Routes.list().map(r => r.geom.pts) : [S.route.geom.pts]) : null;
     btn.disabled = true; btn.textContent = 'Making the maps…'; $('rp-done').textContent = '';
     try {
       const views = [];
-      if (opts.overview) { const all = boundsOf(list); if (course) course.forEach(c => all.extend(c)); views.push({ list, bounds: all, course }); }
+      if (opts.overview) { const all = boundsOf(list); if (course) course.flat().forEach(c => all.extend(c)); views.push({ list, bounds: all, course }); }
       for (const m of list) { m.pic = opts.each && m.total() > 0; if (m.pic) views.push({ list: [m], bounds: boundsOf([m]), course }); }
       let pics = { images: [], credit: '' };
       if (views.length) {
@@ -276,10 +302,10 @@ ${each}`);
 
   async function wire() {
     $('btn-reports').onclick = () => $('d-reports').classList.contains('open') ? closeDrawers() : open();
-    $('rp-day').onchange = (e) => { if (e.target.value) { setDay(e.target.value); load(); } };
-    $('rp-from').onchange = $('rp-to').onchange = load;
+    $('rp-day').onchange = (e) => { if (e.target.value) setDay(e.target.value).then(load); };
+    $('rp-from').onchange = $('rp-to').onchange = () => { auto = false; load(); };
     $('rp-show').onclick = toggleShown;
-    $('rp-make').onclick = make; CPLog.wire();
+    $('rp-make').onclick = make; CPLog.wire(); Stations.wire();
     $('rp-me').checked = S.settings.trackMe !== false;
     $('rp-me').onchange = (e) => { S.settings.trackMe = e.target.checked; saveSettings(); };
     $('rp-myname').value = S.settings.trackName || '';
@@ -292,5 +318,5 @@ ${each}`);
       for (const m of measure(await Bridge.api.track_load(mid.getTime(), Date.now()))) today[m.call] = m;
     } catch (e) { console.error(e); }
   }
-  return { wire, addLayers, onStation, onFix, milesToday, measure, COLORS, page, csvCell, range, stamp: (t) => dayOf(t) + ' ' + hm(t) };
+  return { wire, load, show, flush, addLayers, onStation, onFix, milesToday, measure, COLORS, page, csvCell, range, stamp: (t) => dayOf(t) + ' ' + hm(t) };
 })();

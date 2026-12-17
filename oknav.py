@@ -643,7 +643,7 @@ class AprsIs:
                 self.sock.settimeout(75)  # servers send a keepalive every ~20 s
                 f = self.sock.makefile("rb")
                 f.readline()
-                login_line = f"user {login} pass -1 vers SAGNav 1.2 filter {filt}"
+                login_line = f"user {login} pass -1 vers SAGNav 1.2.1 filter {filt}"
                 self.sock.sendall((login_line + "\r\n").encode("ascii", "ignore"))
                 self.push({"type": "status", "text": f"Listening (receive only) via {host}", "ok": True})
                 n = 0
@@ -725,7 +725,7 @@ class AprsIs:
             return []
         url = "https://api.aprs.fi/api/get?" + urllib.parse.urlencode(
             {"name": ",".join(names), "what": "loc", "apikey": key, "format": "json"})
-        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2 (desktop navigation app)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2.1 (desktop navigation app)"})
         with urllib.request.urlopen(req, timeout=10) as r:
             j = json.loads(r.read().decode("utf-8"))
         if j.get("result") != "ok":
@@ -1020,15 +1020,16 @@ class Api:
         return True
 
     # --- a saved event as a file, to open on another computer
-    def save_event_file(self, name, text):
+    def save_event_file(self, name, text, ext=".sagevent"):
+        ext = ext if ext in (".sagevent", ".sagstation") else ".sagevent"
         try:
-            got = window.create_file_dialog(webview.FileDialog.SAVE, directory=documents_dir(), save_filename=safe_name(name, "event") + ".sagevent",
-                                            file_types=("SAG NAV event (*.sagevent)",))
+            got = window.create_file_dialog(webview.FileDialog.SAVE, directory=documents_dir(), save_filename=safe_name(name, "event") + ext,
+                                            file_types=(f"SAG NAV {'event' if ext == '.sagevent' else 'station'} (*{ext})",))
             if not got:
                 return {"ok": False}  # cancelled
             path = got if isinstance(got, str) else got[0]
-            if not path.lower().endswith(".sagevent"):
-                path += ".sagevent"
+            if not path.lower().endswith(ext):
+                path += ext
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(text)
             return {"ok": True, "path": path}
@@ -1251,7 +1252,7 @@ class Api:
             "q": q, "format": "jsonv2", "limit": 8, "countrycodes": "us", "addressdetails": 1,
             "viewbox": "-103.05,37.05,-94.4,33.6", "bounded": 1,
         })
-        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2 (personal navigation app)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2.1 (personal navigation app)"})
         try:
             with urllib.request.urlopen(req, timeout=8) as r:
                 return json.loads(r.read().decode("utf-8"))
@@ -1370,8 +1371,9 @@ def reset_demo():
     for d in (ROUTES_DIR, TRACKS_DIR, LOGS_DIR):
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d, exist_ok=True)
-    for f in ("route.json", "settings.json"):
-        shutil.copyfile(os.path.join(WEB_DIR, "demo", f), SETTINGS_PATH if f == "settings.json" else os.path.join(ROUTES_DIR, "demo-ride.json"))
+    for f, to in (("settings.json", SETTINGS_PATH), ("route.json", os.path.join(ROUTES_DIR, "demo-ride.json")),
+                  ("route-demo-mid.json", os.path.join(ROUTES_DIR, "demo-mid.json")), ("route-demo-long.json", os.path.join(ROUTES_DIR, "demo-long.json"))):
+        shutil.copyfile(os.path.join(WEB_DIR, "demo", f), to)
 
 
 def main():

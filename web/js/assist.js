@@ -5,12 +5,12 @@
 const Assist = (() => {
   // job: { n, at:[lon,lat], name, t, sag: call or null, sent }   road answers are kept apart, they are never saved
   const road = {}, markers = {}, KEEP = 12 * 3600e3, AGAIN = 60e3;
-  let asking = false, found = [], seq = 0, drawn = '', menuUntil = 0;
+  let asking = false, found = [], seq = 0, drawn = '', menuUntil = 0, editing = 0;
   const jobs = () => S.settings.cpRiders || [];
   const store = (list) => { S.settings.cpRiders = list; saveSettings(); };
   const title = (j) => (j.n > 1 ? 'Rider ' + j.n : 'Rider');
   const busy = (call) => jobs().find(j => j.sag === call);
-  const course = (at) => { const c = EventMode.courseOf(at); return c && c.off <= 400 ? `course mile ${(c.along / MI).toFixed(1)}` : ''; };
+  const course = (at) => { const c = Routes.spot(at); return c && c.off <= 400 ? Routes.place(c) : ''; };
 
   // ---------------------------------------------------------------- asking where the rider is
   function ask(v) {
@@ -22,23 +22,30 @@ const Assist = (() => {
     const box = $('cp-ask');
     box.classList.toggle('hidden', !v);
     if (!v) return;
-    box.innerHTML = '<label for="as-why"><b>What do they need?</b></label>' + whyMenu('', 'id="as-why"') + '<p><b>Where is the rider?</b></p><p>Click the map, or type it here:</p><div class="cpplace"><input id="as-q" class="keyin" placeholder="Course mile, checkpoint or address" aria-label="Rider location: course mile, checkpoint or address" spellcheck="false"><button id="as-find" class="btn">Find</button></div><div id="as-list" aria-live="polite"></div>';
+    box.innerHTML = '<label for="as-why"><b>What do they need?</b></label>' + whyMenu('', 'id="as-why"') + '<p><b>Where is the rider?</b></p><p>Click the map, or type it here:</p><div class="cpplace"><input id="as-q" class="keyin" placeholder="Course mile, checkpoint or address" aria-label="Rider location: course mile, checkpoint or address" spellcheck="false"><button id="as-find" class="btn">Find</button></div><div id="as-list" aria-live="polite"></div>' + extras('as-', {});
     $('as-find').onclick = find;
     $('as-q').onkeydown = (e) => { if (e.key === 'Enter') find(); };
     $('as-q').focus();
   }
+  // who the rider is and what happened, both optional: they are for the log and can be added later
+  const extras = (id, j) => `<div class="cpplace"><input id="${id}bib" class="keyin asbib" placeholder="Rider number" aria-label="Rider number (optional)" maxlength="20" spellcheck="false" value="${esc(j.bib || '')}"><input id="${id}info" class="keyin" placeholder="Details, e.g. broken chain" aria-label="Details (optional)" maxlength="200" value="${esc(j.info || '')}"></div>`;
   async function find() {
     const q = $('as-q').value.trim(), my = ++seq, list = $('as-list');
     if (!q) return $('as-q').focus();
     const mile = q.match(/^(?:course\s+)?(?:mile|mi)?\s*(\d+(?:\.\d+)?|\.\d+)$/i);
     if (mile) {
-      const at = EventMode.atMile(+mile[1]);
-      if (at) return add(at, '');
-      list.innerHTML = `<p>${EventMode.length() ? `The course is ${(EventMode.length() / MI).toFixed(1)} miles long.` : 'Load a route first to use course miles.'}</p>`;
+      const hits = Routes.atMile(+mile[1]);
+      if (hits.length && hits.every(h => Geo.dist(h.at, hits[0].at) < 100)) return add(hits[0].at, '');
+      if (hits.length) {   // the same mile is a different place on each distance
+        list.innerHTML = '<p>Which route?</p>' + hits.map((h, i) => `<div class="cpplace"><button class="btn" data-i="${i}"><i class="rdot" style="background:${h.r.color}"></i> ${esc(h.r.name)}</button></div>`).join('');
+        list.querySelectorAll('[data-i]').forEach(el => el.onclick = () => { const h = hits[+el.dataset.i]; add(h.at, '', `${h.r.name}, mile ${(+mile[1]).toFixed(1)}`); });
+        return;
+      }
+      list.innerHTML = `<p>${Routes.list().length ? `The ${Routes.multi() ? 'longest route' : 'course'} is ${(Math.max(...Routes.list().map(r => r.geom.length)) / MI).toFixed(1)} miles long.` : 'Load a route first to use course miles.'}</p>`;
       return;
     }
     list.innerHTML = '<p>Searching…</p>';
-    const cps = EventMode.checkpoints().filter(c => c.name.toLowerCase().includes(q.toLowerCase())).map(c => ({ name: c.name, sub: 'Checkpoint', lon: c.lon, lat: c.lat }));
+    const cps = Routes.checkpoints().filter(c => c.name.toLowerCase().includes(q.toLowerCase())).map(c => ({ name: c.name, sub: 'Checkpoint', lon: c.lon, lat: c.lat }));
     const exact = cps.find(c => c.name.toLowerCase() === q.toLowerCase());
     if (exact) return add([exact.lon, exact.lat], exact.name);
     const more = cps.length ? [] : await Search.find(q);
@@ -49,13 +56,13 @@ const Assist = (() => {
       : `<p>Nothing found${S.online === false ? ' (no internet, so addresses can\'t be looked up)' : ''}. Click the map instead.</p>`;
     list.querySelectorAll('[data-i]').forEach(el => el.onclick = () => { const r = found[+el.dataset.i]; add([r.lon, r.lat], r.name); });
   }
-  function add(at, name) {
-    const why = asking && $('as-why') ? $('as-why').value : '';
+  function add(at, name, said) {
+    const box = asking && $('as-why'), why = box ? box.value : '', bib = box ? $('as-bib').value.trim() : '', info = box ? $('as-info').value.trim() : '';
     ask(false);
     let n = 1; while (jobs().some(j => j.n === n)) n++;
-    const j = { n, at: at.map(x => +x.toFixed(6)), name, why, t: Date.now(), sag: null };
+    const j = { n, at: at.map(x => +x.toFixed(6)), name, said, why, bib, info, t: Date.now(), sag: null };
     store([...jobs(), j]);
-    CPLog.add({ k: 'help', id: j.t, why, where: whereText(j), at: j.at }, j.t);
+    CPLog.add({ k: 'help', id: j.t, why, bib, info, where: whereText(j), at: j.at }, j.t);
     sync(); CommandPost.fit(); CommandPost.render();
   }
 
@@ -63,16 +70,16 @@ const Assist = (() => {
   // Miles along the course. A SAG or rider that is off the course is measured by road instead.
   const OFF = 400, ways = {};
   function alongFrom(at) {   // worked out once per spot
-    const g = EventMode.geom(), key = String(at);
+    const g = Routes.net(), key = String(at);
     if (!g) return null;
     if (!ways[key] || ways[key].g !== g) { for (const k of Object.keys(ways)) if (Object.keys(ways).length > 8) delete ways[k]; ways[key] = { g, to: Nav.courseWays(g, at) }; }
     return ways[key].to;
   }
-  const onCourse = (p) => { const c = EventMode.courseOf(p); return c && c.off <= OFF ? c : null; };
+  const onCourse = (p) => { const c = Routes.spot(p); return c && c.off <= OFF ? c : null; };
   function way(at, s, byRoad) {
     const p = [s.lon, s.lat], to = alongFrom(at), a = onCourse(at), b = onCourse(p);
     if (to && a && b) {
-      const m = to(p), gap = a.along - b.along;
+      const m = to(p), both = Routes.pair(at, p), gap = both ? both[0] - both[1] : 0;
       // only say which side when the plain course order is also the way to get there
       const side = Math.abs(gap) > 150 && Math.abs(Math.abs(gap) - m) < 150 + m * .05 ? (gap > 0 ? ', behind the rider' : ', past the rider') : '';
       return { m, kind: 'course', side };
@@ -123,10 +130,11 @@ const Assist = (() => {
 
   // ---------------------------------------------------------------- cards
   const heard = (s) => { const a = Aprs.age(s.t); return a === 'now' ? 'heard just now' : 'heard ' + a + ' ago'; };
-  const whereText = (j) => [j.name, course(j.at)].filter(Boolean).join(', ') || `${j.at[1].toFixed(5)}, ${j.at[0].toFixed(5)}`;
+  const whereText = (j) => [j.name, j.said || course(j.at)].filter(Boolean).join(', ') || `${j.at[1].toFixed(5)}, ${j.at[0].toFixed(5)}`;
   function card(j) {
     const where = whereText(j);
-    const head = `<div class="ashead"><b>${title(j)}</b><span class="hint">${esc(where)}</span></div>${whyMenu(j.why, `data-why="${j.n}"`)}`
+    const head = `<div class="ashead"><b>${title(j)}${j.bib ? ', number ' + esc(j.bib) : ''}</b><span class="hint">${esc(where)}</span></div>${whyMenu(j.why, `data-why="${j.n}"`)}`
+      + (editing === j.n ? extras('ae-', j) + `<div class="cpplace"><button class="btn" data-keep="${j.n}">Save details</button></div>` : `<div class="asinfo">${j.info ? esc(j.info) + ' ' : ''}<button class="aslink" data-edit="${j.n}">${j.bib || j.info ? 'Edit details' : 'Add rider number or details'}</button></div>`)
       + (j.why === 'med' ? `<p><b>If it's serious, call 911.</b> Location: ${j.at[1].toFixed(5)}, ${j.at[0].toFixed(5)}</p>` : '');
     if (j.sag) {
       const s = Aprs.sags().find(x => x.call === j.sag), r = road[j.n] && road[j.n].by, at = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -146,7 +154,7 @@ const Assist = (() => {
   function draw() {
     if (!CommandPost.on()) return;
     const html = jobs().map(card).join(''), box = $('cp-riders');
-    if (html === drawn || Date.now() < menuUntil) return;   // leave the buttons alone unless something changed, and never shut an open menu
+    if (html === drawn || Date.now() < menuUntil || (editing && drawn.includes('data-keep') && jobs().some(j => j.n === editing))) return;   // leave the buttons alone unless something changed, and never shut an open menu
     drawn = html; box.innerHTML = html; box.classList.toggle('hidden', !html);
     box.querySelectorAll('[data-send]').forEach(el => el.onclick = () => {
       const s = Aprs.sags().find(x => x.call === el.dataset.call), j = jobs().find(x => x.n === +el.dataset.send), r = road[j.n] && road[j.n].by, t = Date.now();
@@ -158,11 +166,21 @@ const Assist = (() => {
       el.onblur = () => { menuUntil = 0; };
       el.onchange = () => { menuUntil = 0; const j = jobs().find(x => x.n === +el.dataset.why); CPLog.add({ k: 'why', id: j.t, why: el.value }); change(j.n, { why: el.value }); };
     });
+    box.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => { editing = +el.dataset.edit; draw(); if ($('ae-bib')) $('ae-bib').focus(); });
+    box.querySelectorAll('[data-keep]').forEach(el => {
+      const save = () => {
+        const n = +el.dataset.keep, j = jobs().find(x => x.n === n), bib = $('ae-bib').value.trim(), info = $('ae-info').value.trim();
+        editing = 0; drawn = '';
+        if (j && (bib !== (j.bib || '') || info !== (j.info || ''))) { CPLog.add({ k: 'info', id: j.t, bib, info }); change(n, { bib, info }); } else draw();
+      };
+      el.onclick = save;
+      for (const id of ['ae-bib', 'ae-info']) $(id).onkeydown = (e) => { if (e.key === 'Enter') save(); };
+    });
     box.querySelectorAll('[data-there]').forEach(el => el.onclick = () => { onSite(jobs().find(x => x.n === +el.dataset.there), Date.now(), true); CommandPost.render(); });
     box.querySelectorAll('[data-change]').forEach(el => el.onclick = () => { const j = jobs().find(x => x.n === +el.dataset.change); CPLog.add({ k: 'change', id: j.t, who: j.label || j.sag, call: j.sag }); change(j.n, { sag: null, there: 0 }); });
     box.querySelectorAll('[data-done]').forEach(el => el.onclick = () => { const n = +el.dataset.done, j = jobs().find(x => x.n === n); CPLog.add(j.sag ? { k: 'done', id: j.t, who: j.label || j.sag, call: j.sag } : { k: 'cancel', id: j.t }); delete road[n]; store(jobs().filter(j => j.n !== n)); sync(); CommandPost.render(); });
   }
-  function change(n, what) { store(jobs().map(j => (j.n === n ? { ...j, ...what } : j))); CommandPost.render(); }
+  function change(n, what) { if (editing === n) { editing = 0; drawn = ''; } store(jobs().map(j => (j.n === n ? { ...j, ...what } : j))); CommandPost.render(); }
 
   // ---------------------------------------------------------------- map markers
   function sync() {
@@ -171,7 +189,7 @@ const Assist = (() => {
     for (const j of jobs()) {
       const el = document.createElement('div'); el.className = 'asmark'; el.textContent = title(j); el.title = 'Rider needs help. Drag to correct the spot.';
       const m = markers[j.n] = new maplibregl.Marker({ element: el, draggable: true, anchor: 'bottom' }).setLngLat(j.at).addTo(map);
-      m.on('dragend', () => { const p = m.getLngLat(); const at = [+p.lng.toFixed(6), +p.lat.toFixed(6)]; CPLog.add({ k: 'moved', id: j.t, where: whereText({ at }), at }); change(j.n, { at, name: '' }); });
+      m.on('dragend', () => { const p = m.getLngLat(); const at = [+p.lng.toFixed(6), +p.lat.toFixed(6)]; CPLog.add({ k: 'moved', id: j.t, where: whereText({ at }), at }); change(j.n, { at, name: '', said: '' }); });
     }
   }
   // called by the board each time it redraws

@@ -214,6 +214,7 @@ function addOverlayLayers() {
   add({ id: 'waypoints', type: 'circle', source: 'waypoints', paint: { 'circle-radius': 6, 'circle-color': '#ff5fa2', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
   add({ id: 'waypoint-labels', type: 'symbol', source: 'waypoints', layout: { 'text-field': ['get', 'name'], 'text-size': 13, 'text-offset': [0, 1.2], 'text-anchor': 'top',
     'text-font': S.activeSrc === 'offline' ? ['Noto Sans Medium'] : ['Noto Sans Regular'] }, paint: { 'text-color': '#ff5fa2', 'text-halo-color': '#000', 'text-halo-width': 1.5 } });
+  Routes.addLayers();
   Reports.addLayers();
   EventMode.addLayers();
   Aprs.addLayers();
@@ -229,12 +230,13 @@ function drawRoute() {
     for (const id of ['route-todo', 'route-done', 'maneuvers', 'rejoin', 'waypoints']) map.getSource(id).setData({ type: 'FeatureCollection', features: [] });
     return;
   }
+  if (Routes.drawsMain()) for (const id of ['route-todo', 'route-done']) map.getSource(id).setData(lineFC([]));
   const g = r.geom, prog = S.navigating && S.lastState ? S.lastState.progress : 0;
   if (prog > 0) {
     const cut = Nav.pointAt(g, prog), k = S.tracker.idx;
     map.getSource('route-done').setData(lineFC([...g.pts.slice(0, k + 1), cut]));
     map.getSource('route-todo').setData(lineFC([cut, ...g.pts.slice(k + 1)]));
-  } else {
+  } else if (!Routes.drawsMain()) {
     map.getSource('route-done').setData(lineFC([]));
     map.getSource('route-todo').setData(lineFC(g.pts));
   }
@@ -636,11 +638,16 @@ function stopNav() {
 // ===================================================================== routes UI
 async function refreshRouteList() {
   S.routeIndex = await Bridge.api.list_routes();
-  const sel = S.route && S.route.id;
-  $('route-list').innerHTML = S.routeIndex.length ? S.routeIndex.map(r => `
-    <div class="ritem ${r.id === sel ? 'sel' : ''}" data-id="${r.id}"><div class="rn">${esc(r.name)}</div><div class="rk">${r.km ? (r.km / 1.609344).toFixed(1) + ' mi' : ''}</div></div>`).join('')
-    : '<p class="hint">No routes yet. Import a file to get started.</p>';
-  $('route-list').querySelectorAll('.ritem').forEach(el => el.onclick = () => selectRoute(el.dataset.id));
+  const sel = S.route && S.route.id, shown = Routes.ids(), many = S.routeIndex.length > 1;
+  $('route-list').innerHTML = (many ? `<p class="hint">Tick every distance in your event to see them together.</p>${Routes.multi() ? '<button id="rt-only" class="btn">Show only the selected one</button>' : ''}` : '') + (S.routeIndex.length ? S.routeIndex.map(r => `
+    <div class="ritem ${r.id === sel ? 'sel' : ''}" data-id="${r.id}">${many ? `<input type="checkbox" aria-label="Show ${esc(r.name)} on the map" ${shown.includes(r.id) ? 'checked' : ''}>` : ''}${Routes.multi() && Routes.color(r.id) ? `<i class="rdot" style="background:${Routes.color(r.id)}"></i>` : ''}<div class="rn">${esc(r.name)}</div><div class="rk">${r.km ? (r.km / 1.609344).toFixed(1) + ' mi' : ''}</div></div>`).join('')
+    : '<p class="hint">No routes yet. Import a file to get started.</p>');
+  if ($('rt-only')) $('rt-only').onclick = Routes.only;
+  $('route-list').querySelectorAll('.ritem').forEach(el => {
+    el.onclick = () => { if (Routes.multi() && Routes.ids().includes(el.dataset.id)) Routes.keepAll(); selectRoute(el.dataset.id); };
+    const cb = el.querySelector('input');
+    if (cb) { cb.onclick = (e) => e.stopPropagation(); cb.onchange = async () => { await Routes.tick(el.dataset.id, cb.checked); refreshRouteList(); }; }
+  });
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -649,6 +656,7 @@ async function selectRoute(id, fit = true) {
   const stored = await Bridge.api.load_route(id);
   S.route = Nav.prepare(stored);
   EventMode.onSelect(stored, S.route);
+  await Routes.refresh();
   Aprs.routeChanged();
   S.settings.lastRoute = id; saveSettings();
   drawRoute();
@@ -667,7 +675,7 @@ async function selectRoute(id, fit = true) {
 }
 
 function clearRoute() {
-  S.route = null; EventMode.onClear(); drawRoute(); $('route-detail').classList.add('hidden'); refreshRouteList();
+  S.route = null; EventMode.onClear(); Routes.refresh(); drawRoute(); $('route-detail').classList.add('hidden'); refreshRouteList();
 }
 
 function renderTurnList() {
@@ -683,26 +691,41 @@ function renderTurnList() {
 let lastHighlight = -1;
 function highlightTurn(i) { if (i !== lastHighlight) { lastHighlight = i; if ($('d-routes').classList.contains('open')) renderTurnList(); } }
 
-async function importFiles(files, stay) {
+async function importFiles(files, stay, pick) {
+  const stations = files.filter(f => /\.sagstation$/i.test(f.name));
+  if (stations.length) { openDrawer('d-reports'); await Stations.add(stations); return { n: 0, id: null, ids: [] }; }
   const event = files.find(f => /\.sagevent$/i.test(f.name));
-  if (event) { await CommandPost.openFile(event); return { n: 0, id: null }; }
-  let n = 0, lastId = null;
+  if (event) { await CommandPost.openFile(event); return { n: 0, id: null, ids: [] }; }
+  let n = 0, lastId = null; const ids = [], parsed = [], used = {};
   for (const f of files) {
+    try { const l = await Parsers.parseFile(f); parsed.push([f, l]); for (const r of l) used[r.name] = (used[r.name] || 0) + 1; }
+    catch (e) { console.error(e); toast(`Couldn't read ${f.name}: ${e.message}`); }
+  }
+  // the routes this one will be shown beside count too
+  if (parsed.length === 1 && Routes.multi()) for (const r of Routes.list()) if (!stay || !S.route || r.id !== S.route.id) used[r.name] = (used[r.name] || 0) + 1;
+  for (const [f, routes] of parsed) {
     try {
-      const routes = await Parsers.parseFile(f);
       if (!routes.length) { toast(`${f.name}: no route line found`); continue; }
       for (const r of routes) {
         const g = Nav.buildGeometry(r.points);
+        // files of one event often all carry the same name inside, so use the file's own name instead
+        if (used[r.name] > 1) { const file = f.name.replace(/\.[^.]+$/, ''); r.name = routes.length > 1 ? `${file} (${(g.length / MI).toFixed(0)} mi)` : file; }
         const outside = r.points.filter(p => p[0] < OK_STRICT[0] || p[0] > OK_STRICT[2] || p[1] < OK_STRICT[1] || p[1] > OK_STRICT[3]).length / r.points.length;
         const spacing = g.length / Math.max(1, g.pts.length - 1);
         lastId = await Bridge.api.save_route({ name: r.name, points: g.pts.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]), turnPoints: r.turnPoints, waypoints: r.waypoints,
           km: g.length / 1000, source: f.name, outside, sparse: !!r.sparse || spacing > 600 });
-        n++;
+        ids.push({ id: lastId, len: g.length }); n++;
       }
     } catch (e) { console.error(e); toast(`Couldn't read ${f.name}: ${e.message}`); }
   }
-  if (n) { toast(`Imported ${n} route${n > 1 ? 's' : ''}`); await refreshRouteList(); if (lastId) await selectRoute(lastId); if (!stay) openDrawer('d-routes'); }
-  return { n, id: lastId };
+  if (n) {
+    toast(`Imported ${n} route${n > 1 ? 's' : ''}`); S.routeIndex = await Bridge.api.list_routes();
+    // several at once are the distances of one event: show them all. One more joins the ones already shown.
+    if (n > 1) { S.settings.routesShown = ids.map(r => r.id); lastId = (pick ? pick(ids) : ids.reduce((a, b) => (b.len > a.len ? b : a))).id; }
+    else if (!stay && Routes.multi()) S.settings.routesShown = [...Routes.ids(), lastId];
+    await selectRoute(lastId); if (!stay) openDrawer('d-routes');
+  }
+  return { n, id: lastId, ids: ids.map(r => r.id) };
 }
 
 async function snapCurrent() {
@@ -725,7 +748,7 @@ function overview() {
   S.follow = false;
   if (S.navigating) $('btn-center').classList.remove('hidden');
   const b = new maplibregl.LngLatBounds();
-  S.route.geom.pts.forEach(p => b.extend(p));
+  for (const g of Routes.multi() ? Routes.list().map(r => r.geom) : [S.route.geom]) g.pts.forEach(p => b.extend(p));
   map.fitBounds(b, { padding: { top: 140, bottom: 60, left: $('d-routes').classList.contains('open') ? 470 : 60, right: 90 }, bearing: 0, pitch: 0, duration: 700, maxZoom: 16 });
 }
 
@@ -758,16 +781,18 @@ function wireUI() {
   $('rd-reverse').onclick = async () => { const s = await Bridge.api.load_route(S.route.id); const id = await Bridge.api.save_route(Nav.reverse(s)); await selectRoute(id); toast('Reversed copy saved'); };
   $('rd-delete').onclick = async () => {
     const b = $('rd-delete');
-    const used = (S.settings.cpEvents || []).find(e => e.data.route === S.route.id);
+    const used = (S.settings.cpEvents || []).find(e => [e.data.route, ...(e.data.routes || [])].includes(S.route.id));
     if (used) return toast(`The saved event “${used.name}” uses this route. Delete that event first (Command Post → Events).`);
     if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Delete'; }, 3000); return; }
     b.dataset.armed = ''; b.textContent = 'Delete';
     if (S.navigating) stopNav();
-    await Bridge.api.delete_route(S.route.id); clearRoute();
+    const left = Routes.ids().filter(x => x !== S.route.id);
+    await Bridge.api.delete_route(S.route.id);
+    if (left.length) { S.settings.routesShown = left; S.routeIndex = await Bridge.api.list_routes(); await selectRoute(left[0]); } else clearRoute();
   };
   $('rd-rename').onclick = () => {
     const h = $('rd-name'); h.contentEditable = 'true'; h.focus(); document.getSelection().selectAllChildren(h);
-    const done = async () => { h.contentEditable = 'false'; const s = await Bridge.api.load_route(S.route.id); s.name = h.textContent.trim() || s.name; S.route.name = s.name; await Bridge.api.save_route(s); refreshRouteList(); };
+    const done = async () => { h.contentEditable = 'false'; const s = await Bridge.api.load_route(S.route.id); s.name = h.textContent.trim() || s.name; S.route.name = s.name; await Bridge.api.save_route(s); await Routes.refresh(); refreshRouteList(); };
     h.onblur = done; h.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); h.blur(); } };
   };
   $('rd-snap').onclick = snapCurrent;

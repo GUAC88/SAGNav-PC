@@ -272,23 +272,25 @@ const Nav = (() => {
     const STEP = 50, NEAR = 45;
     let m = g.mesh;
     if (!m) {
-      const n = Math.max(1, Math.ceil(g.length / STEP)), at = [], xy = [], cells = new Map(), next = [];
-      for (let i = 0; i <= n; i++) { at.push(pointAt(g, g.length * i / n)); xy.push(g.P.fwd(at[i])); }
+      // g is one course, or { geoms: [...] } for an event with several that share roads
+      const xy = [], of = [], gap = [], cells = new Map(), next = [], geoms = g.geoms || [g], P = geoms[0].P;
+      geoms.forEach((c, r) => { const k = Math.max(1, Math.ceil(c.length / STEP)); gap.push(c.length / k); for (let i = 0; i <= k; i++) { xy.push(P.fwd(pointAt(c, c.length * i / k))); of.push(r); } });
+      const n = xy.length - 1;
       const cell = (i) => [Math.floor(xy[i][0] / NEAR), Math.floor(xy[i][1] / NEAR)];
       for (let i = 0; i <= n; i++) { const k = cell(i).join(); if (cells.has(k)) cells.get(k).push(i); else cells.set(k, [i]); }
       for (let i = 0; i <= n; i++) {
         const e = [], [cx, cy] = cell(i);
-        if (i) e.push([i - 1, g.length / n]);
-        if (i < n) e.push([i + 1, g.length / n]);
+        if (i && of[i - 1] === of[i]) e.push([i - 1, gap[of[i]]]);
+        if (i < n && of[i + 1] === of[i]) e.push([i + 1, gap[of[i]]]);
         for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (const j of cells.get(x + ',' + y) || []) {
           const d = Math.hypot(xy[i][0] - xy[j][0], xy[i][1] - xy[j][1]);
-          if (Math.abs(i - j) > 3 && d <= NEAR) e.push([j, d]);
+          if ((of[i] !== of[j] || Math.abs(i - j) > 3) && d <= NEAR) e.push([j, d]);
         }
         next.push(e);
       }
-      m = g.mesh = { xy, next };
+      m = g.mesh = { xy, next, P };
     }
-    const off = (q) => { const [x, y] = g.P.fwd(q); return m.xy.map(a => Math.hypot(a[0] - x, a[1] - y)); };
+    const off = (q) => { const [x, y] = m.P.fwd(q); return m.xy.map(a => Math.hypot(a[0] - x, a[1] - y)); };
     // places on the course this spot could belong to: the nearest one, and others about as near
     const close = (d) => { const min = d.reduce((a, b) => Math.min(a, b), Infinity); return d.map((v, i) => (v <= min + NEAR ? i : -1)).filter(i => i >= 0); };
     const cost = new Float64Array(m.xy.length).fill(Infinity), heap = [];
