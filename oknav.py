@@ -1385,9 +1385,6 @@ def main():
         extra["http_port"] = 42011
     if LINUX:
         extra["icon"] = os.path.join(WEB_DIR, "manual", "logo.png")
-        # Draw the map in software when there is no usable graphics driver, instead of showing no map
-        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(
-            [os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", ""), "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"]).strip()
         from qtpy.QtGui import QGuiApplication
         QGuiApplication.setDesktopFileName("sagnav")  # shows the right icon in the dock
     webview.start(gui="qt" if LINUX else "edgechromium", debug="--debug" in sys.argv, private_mode=False,

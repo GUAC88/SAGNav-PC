@@ -832,6 +832,12 @@ function recenter() {
   S.offline = await Bridge.api.offline_info();
   registerProtocols();
 
+  if (!document.createElement('canvas').getContext('webgl2')) {   // say why, instead of an empty window
+    const d = document.createElement('div');
+    d.id = 'no-graphics'; d.style.cssText = 'position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:40px;background:#fff;color:#111;font-size:20px;text-align:center';
+    d.textContent = "SAG NAV can't draw the map because this computer's graphics driver isn't working. Install or update the graphics driver, restart the computer, then open SAG NAV again.";
+    document.body.append(d);
+  }
   map = new maplibregl.Map({
     container: 'map', style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#1b2027' } }] },
     center: [-97.5, 35.5], zoom: 6.6, maxBounds: OK_BOUNDS, attributionControl: { compact: true }, fadeDuration: 0,
