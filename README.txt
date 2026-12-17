@@ -42,7 +42,7 @@ APRS - see the other SAGs (Settings > APRS; receive only, needs internet)
 
 SAG REPORTS - miles and routes driven (Reports button)
   SAGs on your callsign list (and this vehicle, from its own GPS) are recorded whenever SAG NAV is running
-  and hears them. Nothing to start or stop.
+  and hears them. Start event and Stop event fill in the report times for you.
   - Pick the day, set the From / To times to the event's hours, and tick the SAGs to include.
   - Show on map draws what they drove. Create report saves a printable page with maps, a spreadsheet (CSV)
     and a GPX in Documents\SAG NAV Reports, and opens the page. Use its Print button to save a PDF.
@@ -138,7 +138,7 @@ Add other stations' files. Both reports then cover every station, and nothing is
 LINUX
 =====
 Needs Ubuntu 22.04, Debian 12, or newer or Arch and distributions based on it (Fedora should work, but is not tested).
-  1. gh repo clone GUAC88/SAGNav-PC
+  1. git clone https://github.com/GUAC88/SAGNav-PC.git
   2. cd SAGNav-PC
   3. ./install-linux.sh
 Then open SAG NAV from the applications menu. The install downloads about 1.8 GB (map, voices, speech);
