@@ -1,4 +1,4 @@
-# Packs the app folder into installers\SAGNav-<version>-Full-Setup.exe and -Lite-Setup.exe
+# Packs the app folder into installers\SAGNav-<version>-Full-Setup.exe
 # Needs Inno Setup 6:  winget install JRSoftware.InnoSetup
 # If oknav.py changed, run tools\build_exe.ps1 first.
 $ErrorActionPreference = 'Stop'
@@ -11,6 +11,4 @@ if ((Get-Item "$root\oknav.py").LastWriteTime -gt (Get-Item "$root\SAGNav.exe").
 }
 & $iscc /Qp "$PSScriptRoot\installer.iss"
 if ($LASTEXITCODE -ne 0) { throw "Full installer failed ($LASTEXITCODE)" }
-& $iscc /Qp /DLite "$PSScriptRoot\installer.iss"
-if ($LASTEXITCODE -ne 0) { throw "Lite installer failed ($LASTEXITCODE)" }
 Get-ChildItem "$root\installers\*.exe" | ForEach-Object { '{0}  {1:N0} MB' -f $_.FullName, ($_.Length / 1MB) }

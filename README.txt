@@ -1,4 +1,7 @@
 SAG NAV - Oklahoma turn-by-turn navigation for SAG / support vehicles (Windows desktop app)
+Created by KJ5JDO
+MANUAL WITH PICTURES: press Help in the app, or open "SAG NAV Manual.pdf"
+DEMO: "SAG NAV Demo" on the Desktop shows the app with simulated SAGs. It keeps its own settings.
 
 START:          double-click SAGNav.exe (or the "SAG NAV" shortcut on the Desktop)
 OFFLINE MAP:    double-click "Get Offline Map.bat" once (re-run anytime to refresh the map data)
@@ -36,6 +39,44 @@ APRS - see the other SAGs (Settings > APRS; receive only, needs internet)
     to add it as a SAG.
   - All APRS: also show every beacon heard near the course, not just the SAGs.
   - Say "Where are the SAGs?" or "Where is SAG 2?"
+
+SAG REPORTS - miles and routes driven (Reports button)
+  SAGs on your callsign list (and this vehicle, from its own GPS) are recorded whenever SAG NAV is running
+  and hears them. Nothing to start or stop.
+  - Pick the day, set the From / To times to the event's hours, and tick the SAGs to include.
+  - Show on map draws what they drove. Create report saves a printable page with maps, a spreadsheet (CSV)
+    and a GPX in Documents\SAG NAV Reports, and opens the page. Use its Print button to save a PDF.
+  - Miles are straight lines between received positions, so they read a little lower than the odometer,
+    more so for SAGs that beacon rarely. Stretches with no positions for over 10 minutes are dashed and
+    listed as estimated.
+  - Recorded positions are kept in %APPDATA%\OKNav\tracks, one file per day. Delete a file to forget that day.
+
+COMMAND POST MODE (Settings > Command Post mode > On)
+  Replaces navigation with a large board of every SAG: speed, course mile, distance, miles today, last heard.
+  - Set my location: click the map where you are (no GPS needed), or search an address or grid square and press
+    "I'm here". Drag the CP marker to adjust. Distances are measured from there.
+    It is remembered. Give it a name to save it as a preset; Change location lists your saved places.
+  - Events: save the whole setup (SAG callsigns, route, location, visitor title, alert time, radio) under the
+    event's name, and reopen it next time with one tap. Saving with the same name updates it.
+    Other laptops: press To file beside an event, copy the .sagevent file over (USB stick or e-mail), then press
+    Open event file there (or drag it onto the window). It brings the route and checkpoints along; each laptop
+    keeps its own radio settings.
+    Route changed this year? Events > Use a new route file. Checkpoints come from the new file; if it
+    has none, last time's carry over. The old route stays in Routes.
+  - Rider needs help: click where the rider is (or type a course mile, checkpoint or address) and it says which
+    SAG to call, by miles along the course. Press "... is going" and it follows that SAG to the rider, then
+    switches to "on site" by itself when APRS shows them there.
+    Choose Mechanical issue and it calls the mechanic: name that SAG "SAG 4 aka Mechanic=callsign" in Settings.
+  - Rider calls and responses are logged. Reports > Create command post report makes a separate report of them.
+  - With no radio, or when the radio misses a SAG, online APRS fills in by itself (needs your callsign in Settings).
+  - Right-click the map to drop a pin: the SAGs are then listed closest first.
+  - Keep all in view zooms the map by itself. Dragging the map turns it off.
+  - A SAG not heard for 15 minutes (changeable) turns amber and is announced.
+  - Visitor display: opens a look-only map for a TV or second screen. It has its own view, and nothing done on
+    it can change the main window. A side panel lists each SAG's distance from the command post. With one screen, drag the window over and press F11.
+  - APRS from a radio (this mode only, receive only, works with no internet):
+      USB / serial / Bluetooth  - a KISS TNC, or a radio/TNC that prints received packets as text
+      Direwolf / network        - the KISS port of Direwolf or another sound-card TNC (usually 127.0.0.1, 8001)
 
 GPS
   Settings > GPS source:
@@ -82,3 +123,17 @@ KEYS: Space re-center, +/- zoom, M mute, O overview, / search, V talk, R reverse
 DEVELOPER
   Run from source: pythonw oknav.py   (pip install pywebview pyserial piper-tts vosk sounddevice faster-whisper aprslib)
   Rebuild the exe after changing oknav.py: tools\build_exe.ps1  (web\ files need no rebuild)
+
+LINUX
+=====
+Needs Ubuntu 22.04, Debian 12, or newer (Fedora and Arch should work too, but are not tested).
+  1. gh repo clone GUAC88/SAGNav-PC
+  2. cd SAGNav-PC
+  3. ./install-linux.sh
+Then open SAG NAV from the applications menu. The install downloads about 1.8 GB (map, voices, speech);
+"./install-linux.sh --small" skips the offline map and most of the speech files.
+  * To update: git pull, then ./install-linux.sh again.
+  * GPS: choose USB / serial GPS, or gpsd if another program shares the GPS.
+  * Your routes and settings are in ~/.config/OKNav. Event files (.sagevent) work on both Windows and Linux.
+  * Radio on a USB interface that keys by RTS or DTR: Linux can raise those lines for an instant when the port
+    opens, whatever the program asks for. Use Direwolf / network instead, or turn off transmit on the radio.

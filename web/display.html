@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SAG NAV visitor display</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<style>
+:root { --panel: #1e242c; --text: #eef2f6; --muted: #a9b4bf; --line: #333d49; }
+body.day { --panel: #fff; --text: #12161b; --muted: #56616c; --line: #d5dbe2; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--panel); color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; cursor: none; user-select: none; }
+body { display: flex; flex-direction: column; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; padding: 12px 28px; border-bottom: 1px solid var(--line); }
+h1 { margin: 0; font-size: clamp(24px, 3vw, 46px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#clock { font-size: clamp(22px, 2.6vw, 40px); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+main { flex: 1; min-height: 0; display: flex; }
+#map { flex: 1; min-width: 0; }
+/* the SAG list sits beside the map, never over it; the type shrinks as SAGs are added so all of them fit */
+#side { width: clamp(240px, 21vw, 420px); flex: none; border-left: 1px solid var(--line); padding: 0 1.1vw; overflow: hidden; font-size: clamp(12px, calc(78vh / var(--n, 6) / 3.6), 1.5vw); }
+#side h2 { margin: 0; padding: 1.4vh 0; font-size: clamp(14px, 1.15vw, 22px); font-weight: 600; color: var(--muted); }
+#side:has(#list:empty) { display: none; }
+#list > div { display: grid; grid-template-columns: auto 1fr auto; column-gap: .5em; align-items: baseline; padding: .45em 0; border-top: 1px solid var(--line); }
+#list i { width: .75em; height: .75em; border-radius: 50%; }
+#list b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#list .away { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#list .more { grid-column: 2 / 4; font-size: .74em; color: var(--muted); }
+.sag { color: #fff; font-weight: 700; font-size: clamp(16px, 1.4vw, 24px); padding: 5px 12px; border-radius: 10px; border: 3px solid #fff; box-shadow: 0 3px 10px #0008; white-space: nowrap; }
+.sag::after { content: ''; position: absolute; left: 50%; bottom: -13px; margin-left: -8px; border: 8px solid transparent; border-top-color: #fff; border-bottom: 0; }
+.post { background: #0b3d91; border-color: #ffcc33; z-index: 5; }
+.post::after { border-top-color: #ffcc33; }
+</style>
+</head>
+<body class="day">
+<header><h1 id="title">SAG NAV</h1><div id="clock"></div></header>
+<main><div id="map"></div><aside id="side"><h2 id="side-title"></h2><div id="list"></div></aside></main>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/pmtiles.js"></script>
+<script src="vendor/basemaps.js"></script>
+<script src="js/display.js"></script>
+</body>
+</html>

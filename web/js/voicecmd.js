@@ -57,7 +57,7 @@ const VoiceCmd = (() => {
       return EventMode.goToCheckpointByName(m[1]);
     }
     if ((m = text.match(/\bwhere(?: is|'s| are| was)? (?:the )?(sags?|sag (?:wagons?|vehicles?|trucks?)|support(?: vehicles?)?|everybody|everyone|team)\b(?! ?\d)/))) return Aprs.sayWhere('');
-    if ((m = text.match(/\bwhere(?: is|'s)? (.+)$/)) && S.settings.aprsOn && !/\b(i|we|am|are)\b/.test(m[1])) return Aprs.sayWhere(m[1].replace(/^the /, ''));
+    if ((m = text.match(/\bwhere(?: is|'s)? (.+)$/)) && Aprs.active() && !/\b(i|we|am|are)\b/.test(m[1])) return Aprs.sayWhere(m[1].replace(/^the /, ''));
     if (EventMode.on()) {
       if (/\b(reverse|turn (?:around|back)|go back|head back|about face|other way|opposite direction)\b/.test(text)) return EventMode.reverse();
       if (/\b(add|mark|drop|new|set|save)\b.*\b(check ?point|cp)\b|\bmark (?:this|it|here)\b|^at a check ?point$/.test(text)) return EventMode.addHere();

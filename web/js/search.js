@@ -59,8 +59,8 @@ const Search = (() => {
     return j.features.map(f => {
       const a = f.properties;
       const street = [a.housenumber, a.street].filter(Boolean).join(' ');
-      const name = a.name || street || a.city || '?';
-      const sub = [a.name && street ? street : '', a.city || a.county, a.postcode].filter(Boolean).join(', ');
+      const name = (/^\d+$/.test(a.name || '') && street) || a.name || street || a.city || '?';
+      const sub = [a.name && street && name !== street ? street : '', a.city || a.county, a.postcode].filter(Boolean).join(', ');
       return { name, sub, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] };
     });
   }
@@ -103,7 +103,7 @@ const Search = (() => {
   function pick(r, noFly) {
     close();
     if (r.routeId) { selectRoute(r.routeId); openDrawer('d-routes'); return; }
-    picked = r;
+    picked = r; setTimeout(CommandPost.render);   // closest SAG first, right away
     if (!marker) { const el = document.createElement('div'); el.className = 'pin'; el.innerHTML = '<svg viewBox="0 0 30 40"><path d="M15 39 C15 39 2 22 2 14 A13 13 0 0 1 28 14 C28 22 15 39 15 39 Z" fill="#e5383b" stroke="#fff" stroke-width="2.5"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>'; marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }); }
     marker.setLngLat([r.lon, r.lat]).addTo(map);
     if (!noFly) {
@@ -117,7 +117,7 @@ const Search = (() => {
     $('pc-sub').textContent = [r.sub, dist].filter(Boolean).join(' · ');
     $('placecard').classList.remove('hidden');
   }
-  function clearPick() { picked = null; $('placecard').classList.add('hidden'); if (marker) marker.remove(); }
+  function clearPick() { picked = null; $('placecard').classList.add('hidden'); if (marker) marker.remove(); CommandPost.render(); }
 
   async function navigate() {
     if (!picked) return;
@@ -218,8 +218,19 @@ const Search = (() => {
     }
     return (await offlineMatches(q)).find(r => r.lon != null) || null;
   }
+  // Every likely match, for a person to choose from
+  async function find(q) {
+    const exact = [parseCoords(q), parseGrid(q.replace(/\s+/g, ''))].filter(Boolean);
+    if (exact.length) return exact;
+    let on = [];
+    if (S.online !== false) {
+      try { on = await photon(q); } catch { /* try next */ }
+      if (!on.length) { try { on = await nominatim(q); } catch { /* offline list below */ } }
+    }
+    return [...on, ...(await offlineMatches(q)).filter(r => r.lon != null)];
+  }
   async function navigateTo(r) { pick(r); await navigate(); }
 
-  return { wire, open, maybeReroute, parseGrid, parseCoords, best, navigateTo, dropPin, hasPin: () => !!picked, goPin: () => navigate(), offlineMatches: (q) => offlineMatches(q),
+  return { wire, open, maybeReroute, parseGrid, parseCoords, best, find, navigateTo, dropPin, hasPin: () => !!picked, goPin: () => navigate(), offlineMatches: (q) => offlineMatches(q),
     places: loadPlaces, picked: () => picked, clearPick };
 })();

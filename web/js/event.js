@@ -47,6 +47,19 @@ const EventMode = (() => {
     toast(`Checkpoint “${n}” added at mile ${mi(s.along)}`);
     return n;
   }
+  // A new version of the course. Checkpoints in the new file are the truth, so a moved or renamed stop never
+  // shows twice. Only a file without any gets last time's, where they are still on the course.
+  async function carryOver(old) {
+    const fromNew = cps.length, gone = []; let kept = 0;
+    const same = (n, c) => n.name.toLowerCase() === c.name.toLowerCase() || Geo.dist([n.lon, n.lat], [c.lon, c.lat]) < 100;
+    for (const c of old) {
+      if (fromNew) { if (!cps.some(n => same(n, c))) gone.push(c.name); continue; }
+      const s = Nav.snapGlobal(fwd.geom, [c.lon, c.lat]);
+      if (s && s.d <= 400) { cps.push({ id: uid(), name: c.name, lon: c.lon, lat: c.lat }); kept++; } else gone.push(c.name);
+    }
+    locate(); await save();
+    return { fromNew, kept, gone };
+  }
   function addHere() {
     if (!S.lastFix) return toast('No GPS position yet');
     return addCheckpoint([S.lastFix.lon, S.lastFix.lat]);
@@ -266,7 +279,9 @@ const EventMode = (() => {
     updatePanel();
   }
 
-  return { on, wire, onSelect, onClear, onState, addLayers, drawLayers, reverse, addHere, addCheckpoint, goToCheckpointByName, sayStatus, nextCp,
+  return { on, setOn, wire, checkpoints: () => cps, carryOver, onSelect, onClear, onState, addLayers, drawLayers, reverse, addHere, addCheckpoint, goToCheckpointByName, sayStatus, nextCp,
     courseOf: (lonlat) => { if (!fwd) return null; const s = Nav.snapGlobal(fwd.geom, lonlat); return s ? { along: s.along, off: s.d } : null; },
+    atMile: (m) => (fwd && m * MI <= L() + 1 ? Nav.pointAt(fwd.geom, m * MI) : null),
+    geom: () => (fwd ? fwd.geom : null),
     myCourse: courseNow, dir: () => dir, length: L, setDir, refresh: () => { drawLayers(); updatePanel(); } };
 })();

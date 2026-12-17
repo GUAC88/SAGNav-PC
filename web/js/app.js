@@ -214,6 +214,7 @@ function addOverlayLayers() {
   add({ id: 'waypoints', type: 'circle', source: 'waypoints', paint: { 'circle-radius': 6, 'circle-color': '#ff5fa2', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
   add({ id: 'waypoint-labels', type: 'symbol', source: 'waypoints', layout: { 'text-field': ['get', 'name'], 'text-size': 13, 'text-offset': [0, 1.2], 'text-anchor': 'top',
     'text-font': S.activeSrc === 'offline' ? ['Noto Sans Medium'] : ['Noto Sans Regular'] }, paint: { 'text-color': '#ff5fa2', 'text-halo-color': '#000', 'text-halo-width': 1.5 } });
+  Reports.addLayers();
   EventMode.addLayers();
   Aprs.addLayers();
   drawRoute();
@@ -347,6 +348,8 @@ const PIPER_LABELS = {
   'en_GB-alan-medium': 'Alan — British male (butler)', 'en_GB-northern_english_male-medium': 'Northern English male',
   'en_US-ryan-medium': 'Ryan — American male', 'en_US-lessac-medium': 'Lessac — American female', 'en_US-amy-medium': 'Amy — American female',
 };
+const LINUX = /Linux/.test(navigator.userAgent);
+if (LINUX) document.querySelector('#gps-src [data-v=windows]').textContent = 'gpsd';
 const Voice = {
   winVoice: null, piper: [],
   async init() {
@@ -355,7 +358,7 @@ const Voice = {
       const win = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
       const opts = [
         ...this.piper.map(p => `<option value="piper:${p}">★ ${PIPER_LABELS[p] || p} (natural)</option>`),
-        ...win.map(v => `<option value="win:${v.name}">${v.name} (Windows)</option>`),
+        ...win.map(v => `<option value="win:${v.name}">${v.name} (${LINUX ? 'Linux' : 'Windows'})</option>`),
       ];
       $('voice').innerHTML = opts.join('');
       if (!S.settings.voice || !opts.some(o => o.includes(`"${S.settings.voice}"`))) {
@@ -429,6 +432,7 @@ const GPS = {
     if (S.sim) { clearInterval(S.sim.timer); S.sim = null; }
   },
   startWindows() {
+    if (LINUX) { setGpsChip('GPS: waiting…', 'warn'); Bridge.api.gps_start('gpsd', 0); return; }   // gpsd shares one GPS between programs
     if (!navigator.geolocation) return setGpsChip('GPS: unavailable', 'bad');
     setGpsChip('GPS: waiting…', 'warn');
     S.geoWatch = navigator.geolocation.watchPosition((pos) => {
@@ -494,6 +498,7 @@ function onFix(fix) {
   fix.course = S.heading != null ? S.heading : null;
   fix.moving = moving;
   S.lastFix = fix; lastFixAt = Date.now();
+  Reports.onFix(fix);
   if (!fix.sim) setGpsChip(`GPS: ${fix.sats ? fix.sats + ' sats' : 'fix'} ±${Math.round((fix.acc || 0) / FT)} ft`, 'ok');
 
   $('s-speed').textContent = fix.speed != null ? Math.round(fix.speed / 0.44704) : '--';
@@ -517,7 +522,7 @@ function onFix(fix) {
     }
   }
   vehicle.setRotation(fix.course || 0);
-  if (S.follow) followCamera(pos, fix);
+  if (S.follow && !CommandPost.on()) followCamera(pos, fix);
   if (Date.now() - lastPanelAt > 3000) { lastPanelAt = Date.now(); if (!S.navigating) EventMode.refresh(); Aprs.renderPanel(); }
 }
 let lastPanelAt = 0;
@@ -597,6 +602,7 @@ const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 // ===================================================================== navigation control
 async function startNav(simulate) {
   if (!S.route) return toast('Pick a route first');
+  if (CommandPost.on()) return toast('Turn off Command Post mode (Settings) to navigate');
   closeDrawers();
   S.tracker = new Nav.Tracker(S.route);
   S.navigating = true; S.follow = true; S.spoken = {}; S.offAnnounced = false; S.lastState = null;
@@ -621,7 +627,7 @@ function stopNav() {
   $('btn-stop').classList.add('hidden');
   $('guidance').classList.add('hidden'); $('offroute').classList.add('hidden');
   ['s-remain', 's-eta'].forEach(id => $(id).textContent = '--'); $('s-eta-lbl').textContent = 'arrival';
-  Bridge.api.keep_awake(false);
+  Bridge.api.keep_awake(CommandPost.on());
   Voice.stop();
   map.easeTo({ pitch: 0, bearing: 0, offset: [0, 0] });
   drawRoute(); renderTurnList(); EventMode.refresh();
@@ -660,6 +666,10 @@ async function selectRoute(id, fit = true) {
   refreshRouteList();
 }
 
+function clearRoute() {
+  S.route = null; EventMode.onClear(); drawRoute(); $('route-detail').classList.add('hidden'); refreshRouteList();
+}
+
 function renderTurnList() {
   if (!S.route) return;
   const ms = S.route.maneuvers, nextI = S.navigating && S.lastState ? S.lastState.nextIndex : -1;
@@ -673,7 +683,9 @@ function renderTurnList() {
 let lastHighlight = -1;
 function highlightTurn(i) { if (i !== lastHighlight) { lastHighlight = i; if ($('d-routes').classList.contains('open')) renderTurnList(); } }
 
-async function importFiles(files) {
+async function importFiles(files, stay) {
+  const event = files.find(f => /\.sagevent$/i.test(f.name));
+  if (event) { await CommandPost.openFile(event); return { n: 0, id: null }; }
   let n = 0, lastId = null;
   for (const f of files) {
     try {
@@ -689,7 +701,8 @@ async function importFiles(files) {
       }
     } catch (e) { console.error(e); toast(`Couldn't read ${f.name}: ${e.message}`); }
   }
-  if (n) { toast(`Imported ${n} route${n > 1 ? 's' : ''}`); await refreshRouteList(); if (lastId) selectRoute(lastId); openDrawer('d-routes'); }
+  if (n) { toast(`Imported ${n} route${n > 1 ? 's' : ''}`); await refreshRouteList(); if (lastId) await selectRoute(lastId); if (!stay) openDrawer('d-routes'); }
+  return { n, id: lastId };
 }
 
 async function snapCurrent() {
@@ -730,6 +743,7 @@ function wireUI() {
   $('chip-gps').onclick = $('chip-map').onclick = () => openDrawer('d-settings');
   document.querySelectorAll('.close').forEach(b => b.onclick = () => closeDrawers());
   $('btn-stop').onclick = stopNav;
+  $('btn-help').onclick = async () => { if (!Bridge.api.open_manual || !(await Bridge.api.open_manual())) toast('The manual was not found (web\\manual\\manual.html)'); };
   $('btn-mute').onclick = () => { S.settings.muted = !S.settings.muted; $('btn-mute').textContent = S.settings.muted ? '🔇' : '🔊'; if (S.settings.muted) Voice.stop(); saveSettings(); };
   $('btn-zoomin').onclick = () => { map.zoomIn(); };
   $('btn-zoomout').onclick = () => { map.zoomOut(); };
@@ -744,10 +758,12 @@ function wireUI() {
   $('rd-reverse').onclick = async () => { const s = await Bridge.api.load_route(S.route.id); const id = await Bridge.api.save_route(Nav.reverse(s)); await selectRoute(id); toast('Reversed copy saved'); };
   $('rd-delete').onclick = async () => {
     const b = $('rd-delete');
+    const used = (S.settings.cpEvents || []).find(e => e.data.route === S.route.id);
+    if (used) return toast(`The saved event “${used.name}” uses this route. Delete that event first (Command Post → Events).`);
     if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Delete'; }, 3000); return; }
     b.dataset.armed = ''; b.textContent = 'Delete';
     if (S.navigating) stopNav();
-    await Bridge.api.delete_route(S.route.id); S.route = null; EventMode.onClear(); drawRoute(); $('route-detail').classList.add('hidden'); refreshRouteList();
+    await Bridge.api.delete_route(S.route.id); clearRoute();
   };
   $('rd-rename').onclick = () => {
     const h = $('rd-name'); h.contentEditable = 'true'; h.focus(); document.getSelection().selectAllChildren(h);
@@ -804,6 +820,7 @@ function wireUI() {
 }
 
 function recenter() {
+  if (CommandPost.on()) return CommandPost.fit();
   S.follow = true; $('btn-center').classList.add('hidden');
   if (S.lastFix) followCamera(S.navigating && S.lastState && S.lastState.onRoute ? S.lastState.snapped : [S.lastFix.lon, S.lastFix.lat], S.lastFix);
 }
@@ -826,7 +843,10 @@ function recenter() {
   await Voice.init();
   VoiceCmd.init();
   EventMode.wire();
+  await Demo.prepare();
+  await Reports.wire();
   Aprs.wire();
+  CommandPost.wire();
   if (S.settings.persona === 'butler') setTimeout(() => Voice.say(Voice.p('greet')), 3500);
 
   segSet('map-src', S.settings.mapSrc); segSet('theme', S.settings.theme);
@@ -835,7 +855,7 @@ function recenter() {
   $('sim-spd').value = S.settings.simMph; $('sim-spd-lbl').textContent = S.settings.simMph;
   $('offline-info').innerHTML = S.offline.available
     ? `Offline Oklahoma map installed (${S.offline.mb} MB).`
-    : `Offline map not installed yet. Run <b>Get Offline Map.bat</b> in the app folder (one-time download).`;
+    : `Offline map not installed yet. Run <b>${LINUX ? 'install-linux.sh' : 'Get Offline Map.bat'}</b> in the app folder (one-time download).`;
 
   await applyMapStyle(true);
   setInterval(() => applyMapStyle(false), 30000); // re-check connectivity and day/night
@@ -844,6 +864,7 @@ function recenter() {
 
   await refreshRouteList();
   if (S.settings.lastRoute && S.routeIndex.some(r => r.id === S.settings.lastRoute)) await selectRoute(S.settings.lastRoute, true);
+  Demo.start();
   const gpsMode = S.settings.gps === 'sim' ? 'off' : S.settings.gps;
   await GPS.set(gpsMode);
   if (gpsMode === 'serial' && S.settings.port) $('ser-connect').click();

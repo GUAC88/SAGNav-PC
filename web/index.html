@@ -37,6 +37,26 @@
   <div id="sag-list"></div>
 </div>
 
+<!-- Command Post board -->
+<section id="cp-board">
+  <header><div><b>Command Post</b><div id="cp-sum" class="hint"></div></div><div id="cp-clock"></div></header>
+  <div class="row cp-tools">
+    <button id="cp-auto" class="btn on" title="Zoom the map as needed so every SAG stays visible">Keep all in view</button>
+    <button id="cp-post" class="btn" title="Mark where the command post is. No GPS needed.">Set my location</button>
+    <button id="cp-events" class="btn" title="Save this setup, or reopen one from a previous event">Events</button>
+    <button id="cp-display" class="btn" title="A separate look-only map for visitors, on another screen">Visitor display</button>
+    <button id="cp-rider" class="btn" title="Find the closest SAG to a rider">Rider needs help</button>
+  </div>
+  <div id="cp-ask" class="cpbox hidden"></div>
+  <div id="cp-riders" class="hidden" aria-live="polite"></div>
+  <div id="cp-place" class="cpbox hidden"></div>
+  <input id="cp-eventfile" type="file" accept=".sagevent" hidden>
+  <input id="cp-routefile" type="file" accept=".gpx,.kml,.kmz,.geojson,.json,.tcx,.csv,.txt" hidden>
+  <div id="cp-ref" class="hint"></div>
+  <div id="cp-rows"></div>
+  <div id="cp-radio" class="hint"></div>
+</section>
+
 <!-- map controls -->
 <div id="mapbtns">
   <button id="btn-zoomin" class="round" title="Zoom in (+)">＋</button>
@@ -57,11 +77,13 @@
   <button id="btn-reverse" class="bbtn ev rev" title="Reverse course (R)">⇄ Reverse</button>
   <button id="btn-addcp" class="bbtn ev" title="Add a checkpoint where you are (C)">＋ CP</button>
   <button id="btn-sags" class="bbtn hidden" title="Show/hide SAG positions">📡</button>
-  <button id="btn-search" class="bbtn nev" title="Search (/ or Ctrl+F)">🔍 Search</button>
-  <button id="btn-routes" class="bbtn">🗺 Routes</button>
+  <button id="btn-search" class="bbtn nev" title="Search (/ or Ctrl+F)">🔍 <span>Search</span></button>
+  <button id="btn-routes" class="bbtn">🗺 <span>Routes</span></button>
+  <button id="btn-reports" class="bbtn" title="SAG mileage and driven-route reports">📊 <span>Reports</span></button>
   <button id="btn-mic" class="bbtn hidden" title="Voice command (V)">🎤</button>
   <button id="btn-mute" class="bbtn" title="Voice on/off (M)">🔊</button>
-  <button id="btn-settings" class="bbtn">⚙ Settings</button>
+  <button id="btn-settings" class="bbtn">⚙ <span>Settings</span></button>
+  <button id="btn-help" class="bbtn" title="How to do things, with pictures" aria-label="Help"><b>?</b> <span>Help</span></button>
   <button id="btn-stop" class="bbtn danger hidden">■ End</button>
 </div>
 
@@ -101,6 +123,43 @@
   </div>
 </aside>
 
+<!-- Reports drawer -->
+<aside id="d-reports" class="drawer right">
+  <header><h2>SAG reports</h2><button class="close" data-close="d-reports">✕</button></header>
+  <div class="drawer-body">
+    <label class="hint" for="rp-day">Day</label>
+    <div class="row"><select id="rp-day"></select></div>
+    <div class="rp-times">
+      <label class="hint">From<input id="rp-from" class="keyin" type="datetime-local"></label>
+      <label class="hint">To<input id="rp-to" class="keyin" type="datetime-local"></label>
+    </div>
+    <p class="hint">Set these to the event's hours to leave out the drive there and back. They can span more than one day.</p>
+    <h3>Miles driven</h3>
+    <div id="rp-list"></div>
+    <div class="row"><button id="rp-show" class="btn">Show on map</button></div>
+    <h3>Report</h3>
+    <label class="hint" for="rp-title">Title</label>
+    <input id="rp-title" class="keyin" spellcheck="false">
+    <label class="rp-opt"><input id="rp-overview" type="checkbox" checked> One map with every SAG</label>
+    <label class="rp-opt"><input id="rp-each" type="checkbox" checked> A map for each SAG</label>
+    <label class="rp-opt"><input id="rp-course" type="checkbox" checked> <span>Show the event course <span id="rp-course-name" class="hint"></span></span></label>
+    <button id="rp-make" class="bigbtn primary">Create mileage report</button>
+    <p id="rp-done" class="hint"></p>
+    <p class="hint">Saves a printable page with the maps, a spreadsheet (CSV) and a GPX of the routes driven in Documents\SAG NAV Reports, then opens the page.</p>
+
+    <h3>Command post log</h3>
+    <div id="rl-list"></div>
+    <button id="rl-make" class="bigbtn primary">Create command post report</button>
+    <p id="rl-done" class="hint"></p>
+    <p class="hint">A separate report: every rider call, which SAG went, and how long it took. Saved in the same folder, with a spreadsheet.</p>
+    <h3>Recording</h3>
+    <p class="hint">SAGs on your callsign list are recorded whenever this app is running and hears them.</p>
+    <label class="rp-opt"><input id="rp-me" type="checkbox"> Also record this vehicle from its GPS</label>
+    <label class="hint" for="rp-myname">This vehicle's name in reports</label>
+    <input id="rp-myname" class="keyin" placeholder="This vehicle" spellcheck="false">
+  </div>
+</aside>
+
 <!-- Settings drawer -->
 <aside id="d-settings" class="drawer right">
   <header><h2>Settings</h2><button class="close" data-close="d-settings">✕</button></header>
@@ -112,6 +171,48 @@
     </div>
     <p class="hint">Shows course mile markers and checkpoints, a big ⇄ Reverse button (or R key) to turn back along the course at any time, and ＋ CP (or C key) to mark a checkpoint where you are.</p>
 
+    <h3>Command Post mode</h3>
+    <div class="seg" id="cpmode">
+      <button data-v="off">Off</button>
+      <button data-v="on">On — monitor from a fixed post</button>
+    </div>
+    <p class="hint">Replaces navigation with a large status board of every SAG beside the map.</p>
+    <div id="cp-set" class="sub hidden">
+      <div class="row"><label class="hint" style="align-self:center" for="cp-quiet">Warn when a SAG is quiet for (minutes)</label><input id="cp-quiet" class="keyin" type="number" min="2" max="180" style="width:90px"></div>
+
+      <h4>Visitor display</h4>
+      <p class="hint">Opens a look-only map in its own window for a TV or second monitor. It shows the course, checkpoints and SAG names, finds its own zoom, and can't change anything here. SAGs you hide with Filter stay off it.</p>
+      <label class="hint" for="cp-title">Title on the display</label>
+      <input id="cp-title" class="keyin" placeholder="The route's name" spellcheck="false">
+      <label class="hint" for="cp-screen">Screen</label>
+      <div class="row"><select id="cp-screen"></select></div>
+
+      <h4>APRS from a radio (receive only)</h4>
+      <div class="seg" id="cpr-kind">
+        <button data-v="off">Off</button>
+        <button data-v="serial">USB / serial / Bluetooth</button>
+        <button data-v="tcp">Direwolf / network</button>
+      </div>
+      <div id="cpr-serial" class="hidden">
+        <div class="row">
+          <select id="cpr-port" aria-label="Radio COM port" style="flex:3"></select>
+          <select id="cpr-baud" aria-label="Radio baud rate"><option>1200</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select>
+          <button id="cpr-refresh" class="btn" title="Look for ports again">↻</button>
+        </div>
+        <p class="hint">For a KISS TNC, or a radio or TNC that prints received packets as text. Turn on KISS or the packet monitor on the radio itself.</p>
+        <details class="hint"><summary>Connected, but nothing is heard?</summary>
+          <label class="rp-opt"><input id="cpr-lines" type="checkbox"> Turn on the DTR and RTS lines</label>
+          <p>Some TNCs send nothing without this. Leave it off for a sound-card interface: these lines can key the transmitter.</p></details>
+      </div>
+      <div id="cpr-tcp" class="hidden">
+        <div class="row"><input id="cpr-host" class="keyin" style="flex:2;width:auto;min-width:0" aria-label="Address" spellcheck="false"><input id="cpr-tcpport" class="keyin" type="number" style="flex:1;width:auto;min-width:0" aria-label="Port"></div>
+        <p class="hint">The KISS port of Direwolf or another sound-card TNC. On this computer that is usually 127.0.0.1, port 8001. Works with any radio that can feed audio to the computer.</p>
+      </div>
+      <div id="cpr-status" class="hint"></div>
+      <label class="rp-opt"><input id="cp-online" type="checkbox"> Use online APRS when there is no radio, or when it misses a SAG</label>
+      <p class="hint">The radio works with no internet. Online APRS needs your callsign below and uses very little data.</p>
+    </div>
+
     <h3>APRS — see other SAGs (receive only)</h3>
     <div class="seg" id="aprs-on">
       <button data-v="off">Off</button>
@@ -119,7 +220,7 @@
     </div>
     <label class="hint">Your callsign (only used to log in to APRS-IS; listen-only, nothing is sent over the air)</label>
     <input id="aprs-login" class="keyin" placeholder="e.g. N0CALL" spellcheck="false">
-    <label class="hint">SAG callsigns: Name=CALL-SSID, separated by commas. * is a wildcard.</label>
+    <label class="hint">SAG callsigns: Name=CALL-SSID, separated by commas. * is a wildcard. For a SAG that carries the mechanic, add <b>aka Mechanic</b> (SAG 4 aka Mechanic=N0CALL-5), and they are suggested first for mechanical problems. <b>aka Medic</b> does the same for medical calls.</label>
     <textarea id="aprs-calls" class="keyin" rows="3" spellcheck="false" placeholder="SAG 1=KJ5ABC-9, SAG 2=W5XYZ-7, Sweep=KF5QRS-9"></textarea>
     <div class="seg" id="aprs-scope">
       <button data-v="team">Only these SAGs</button>
@@ -222,6 +323,7 @@
     <h3>Display</h3>
     <div class="row"><button id="btn-full" class="btn">Full screen (F11)</button></div>
     <p class="hint">Keys: Space re-center · +/− zoom · M mute · O overview · F11 full screen</p>
+    <p id="credit">SAG NAV · Created by KJ5JDO</p>
   </div>
 </aside>
 
@@ -236,6 +338,8 @@
 <div id="placecard" class="hidden">
   <div class="pc-body"><div id="pc-name"></div><div id="pc-sub" class="hint"></div></div>
   <button id="pc-cp" class="bigbtn ev">＋ Checkpoint</button>
+  <button id="pc-here" class="bigbtn primary">I'm here</button>
+  <button id="pc-rider" class="bigbtn">Rider here</button>
   <button id="pc-go" class="bigbtn primary">▶ Navigate here</button>
   <button id="pc-close" class="close">✕</button>
 </div>
@@ -255,7 +359,12 @@
 <script src="js/placefix.js"></script>
 <script src="js/event.js"></script>
 <script src="vendor/aprs-symbols/sheets.js"></script>
+<script src="js/reports.js"></script>
+<script src="js/log.js"></script>
+<script src="js/command.js"></script>
+<script src="js/assist.js"></script>
 <script src="js/aprs.js"></script>
+<script src="js/demo.js"></script>
 <script src="js/voicecmd.js"></script>
 </body>
 </html>

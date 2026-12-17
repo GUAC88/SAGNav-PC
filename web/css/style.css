@@ -4,7 +4,7 @@
 }
 body.day { --bg: #f2f4f7; --panel: #ffffff; --panel2: #eef1f5; --text: #12161b; --muted: #5d6874; --line: #d5dbe2; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+html, body { margin: 0; height: 100%; overflow: clip; background: var(--bg); color: var(--text);
   font-family: "Segoe UI", system-ui, sans-serif; user-select: none; }
 #map { position: absolute; inset: 0 0 78px 0; }
 .hidden { display: none !important; }
@@ -157,5 +157,74 @@ textarea.keyin { resize: vertical; font-family: inherit; }
 .frow input { width: 22px; height: 22px; flex: none; accent-color: #a855f7; }
 .fhint { padding: 8px 14px 4px !important; }
 
+#credit { margin: 28px 0 0; padding-top: 14px; border-top: 1px solid var(--line); text-align: center; font-weight: 600; }
+
+/* reports */
+.rp-times { display: flex; gap: 8px; }
+.rp-times label { flex: 1; min-width: 0; }
+.rp-times .keyin { font-size: 13px; padding: 10px 6px; }
+.rp-opt { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 15px; cursor: pointer; }
+.rp-opt input { width: 20px; height: 20px; flex: none; }
+.sw { width: 16px; height: 16px; border-radius: 4px; flex: none; }
+.rname { flex: 1; min-width: 0; }
+.rmi { font-size: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rtotal { cursor: default; }
+button:disabled { opacity: .5; cursor: default; }
+#rp-list .frow, #rl-list .frow { padding: 8px 0; }
+
+/* command post */
+#cp-board { display: none; }
+body:not(.cp) #pc-here, body:not(.cp) #pc-rider, body.cp #chip-gps { display: none; }
+body.cp #btn-search { display: inline-block !important; }
+.cpbox { margin: 4px 16px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); border: 2px solid var(--accent); font-size: 16px; max-height: 60vh; overflow-y: auto; flex: none; }
+.cpbox p, .ascard p { margin: 8px 0 4px; }
+.cpplace { display: flex; gap: 8px; margin-top: 8px; }
+.cpplace [data-i] { flex: 1; min-width: 0; text-align: left; font-size: 18px; font-weight: 600; background: var(--panel); }
+.cpplace .keyin { flex: 1; min-width: 0; width: auto; background: var(--panel); }
+.cpplace [data-i] .hint { display: block; font-weight: 400; }
+#cp-save { background: var(--accent); border-color: var(--accent); color: #fff; }
+body.cp #map { left: min(460px, 45vw); }
+body.cp #cp-board { position: absolute; inset: 0 auto 78px 0; width: min(460px, 45vw); z-index: 3; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); }
+body.cp .stat, body.cp #btn-reverse, body.cp #btn-addcp, body.cp #btn-sags, body.cp #sag-panel, body.cp #pc-go, body.cp #btn-orient { display: none !important; }
+#cp-board header { display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 16px 6px; font-size: 22px; }
+#cp-clock { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-tools { padding: 0 16px; margin: 4px 0; }
+.cp-tools .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+#cp-ref { padding: 4px 16px 8px; border-bottom: 1px solid var(--line); }
+#cp-rows { flex: 1; overflow-y: auto; }
+#cp-rows > .hint { padding: 0 16px; }
+#cp-radio:not(:empty) { padding: 8px 16px; border-top: 1px solid var(--line); }
+#cp-radio.bad { color: var(--text); background: #ffb02033; }
+.cprow { display: grid; grid-template-columns: 1fr auto 62px; gap: 2px 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.cprow:hover { background: var(--panel2); }
+.cprow.none { cursor: default; opacity: .6; }
+.cpname { font-size: 23px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpdo, .cpage { font-size: 19px; font-weight: 600; align-self: center; text-align: right; font-variant-numeric: tabular-nums; }
+.cpwhere, .cpmiles, .cpvia { font-size: 15px; color: var(--muted); }
+.cpmiles, .cpvia { text-align: right; white-space: nowrap; }
+.cprow.quiet { background: #ffb0202e; box-shadow: inset 5px 0 0 var(--warn); }
+#cp-rider { flex: 1; background: #c62828; border-color: #c62828; color: #fff; font-weight: 700; }
+#placecard #pc-rider { background: #c62828; border-color: #c62828; color: #fff; }
+#cp-riders { flex: none; max-height: 55vh; overflow-y: auto; }
+.ascard { margin: 4px 16px 8px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); border: 2px solid #c62828; font-size: 16px; }
+.ascard.sent { border-color: #2e7d32; }
+.cpbox select, .ascard select { width: 100%; margin: 6px 0; padding: 10px; font: inherit; font-size: 17px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.ashead { display: flex; gap: 10px; align-items: baseline; }
+.assag { font-size: 28px; font-weight: 700; line-height: 1.25; }
+.ascard .asgo { flex: 1; background: #2e7d32; border-color: #2e7d32; color: #fff; font-weight: 600; }
+.ascard .cpplace [data-send]:not(.asgo) { flex: 1; text-align: left; background: var(--panel); }
+.ascard [data-send] .hint { display: block; font-weight: 400; }
+.asmark { background: #c62828; color: #fff; font-weight: 700; font-size: 15px; padding: 6px 9px; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 2px 8px #0007; cursor: grab; }
+#demo-tag { position: fixed; left: 16px; bottom: 24px; z-index: 6; background: #7b1fa2; color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 8px; pointer-events: none; }
+body:not(.cp) #demo-tag { bottom: auto; top: 12px; left: 50%; transform: translateX(-50%); }
+.cppost { background: #0b3d91; color: #fff; font-weight: 700; font-size: 15px; padding: 6px 9px; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 2px 8px #0007; cursor: grab; }
+
 .vehicle { width: 46px; height: 46px; }
 .maplibregl-ctrl-attrib { font-size: 10px; }
+
+.bbtn { white-space: nowrap; }
+.chip.warn { margin: 0; padding: 8px 14px; background: var(--panel); border-radius: 20px; }
+/* keep every button on the bar on smaller screens */
+@media (max-width: 1450px) { #bar { gap: 6px; } .bbtn { padding: 0 11px; font-size: 16px; } #btn-reverse { padding: 0 14px; font-size: 18px; } .stat { min-width: 84px; } body.event .stat.ev { min-width: 120px; } }
+@media (max-width: 1150px) { .bbtn span { display: none; } }
+@media (max-width: 900px) { #bar { gap: 4px; padding: 0 6px; } .stat { min-width: 60px; } body.event .stat.ev { min-width: 96px; } .stat .big { font-size: 24px; } .stat .lbl { font-size: 11px; } .bbtn, #btn-reverse { padding: 0 8px; font-size: 15px; } }

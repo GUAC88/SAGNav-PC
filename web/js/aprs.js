@@ -11,9 +11,13 @@ const Aprs = (() => {
   function team() {
     const isCall = (x) => /^[A-Z0-9]{1,3}\d[A-Z0-9]{0,4}(-\d{1,2})?\*?$/i.test(x) || /^[A-Z0-9-]+\*$/i.test(x);
     return (S.settings.aprsCalls || '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean).map(s => {
+      // "SAG 4 aka Mechanic=KJ5ABC-9" is shown as SAG 4 (Mechanic)
+      let aka = '';
+      s = s.replace(/\s+a\.?k\.?a\.?\s+([^=]+)/i, (_, x) => { aka = x.trim(); return ''; });
+      const named = (t) => (aka ? { ...t, label: t.label ? `${t.label} (${aka})` : aka } : t);
       const [a, b] = s.split('=').map(x => (x || '').trim());
-      if (b === undefined || !s.includes('=')) return { call: s.toUpperCase().replace(/\s/g, ''), label: '' };
-      return isCall(b) && !isCall(a) ? { call: b.toUpperCase(), label: a } : { call: a.toUpperCase(), label: b };
+      if (b === undefined || !s.includes('=')) return named({ call: s.toUpperCase().replace(/\s/g, ''), label: '' });
+      return named(isCall(b) && !isCall(a) ? { call: b.toUpperCase(), label: a } : { call: a.toUpperCase(), label: b });
     }).filter(t => /^[A-Z0-9*-]+$/.test(t.call));
   }
   const wild = (pat, call) => new RegExp('^' + pat.replace(/[-]/g, '\\-').replace(/\*/g, '.*') + '$').test(call);
@@ -24,13 +28,19 @@ const Aprs = (() => {
     const calls = team().map(t => t.call);
     if (calls.length) parts.push('b/' + calls.join('/'));
     // All APRS: every station APRS-IS hears inside Oklahoma (area filter: a/north/west/south/east)
-    if (allMode()) parts.push('a/37.1/-103.1/33.6/-94.4');
+    // (not when the internet is only filling in for a radio)
+    if (allMode() && (S.settings.aprsOn || !CommandPost.radioOn())) parts.push('a/37.1/-103.1/33.6/-94.4');
     return parts.join(' ');
   }
   const allMode = () => ['all', 'near'].includes(S.settings.aprsScope);
 
+  // positions can come from the internet, or (Command Post mode) from a radio
+  const netOn = () => !!S.settings.aprsOn || CommandPost.netOn();
+  const active = () => netOn() || CommandPost.radioOn();
+
   async function connect() {
-    if (!S.settings.aprsOn) { Bridge.api.aprs_stop && Bridge.api.aprs_stop(); setStatus({ text: 'Off', ok: false }); return; }
+    if (Demo.on()) return setStatus({ text: 'simulated for the demo', ok: true });
+    if (!netOn()) { Bridge.api.aprs_stop && Bridge.api.aprs_stop(); setStatus({ text: 'Off', ok: false }); return; }
     if (!Bridge.native) return setStatus({ text: 'APRS needs the desktop app', ok: false });
     const f = buildFilter();
     if (!f) return setStatus({ text: 'Add SAG callsigns, or turn on All APRS', ok: false });
@@ -45,7 +55,7 @@ const Aprs = (() => {
   let lookupTimer = null;
   async function lookupSags() {
     clearTimeout(lookupTimer);
-    if (!S.settings.aprsOn || !S.settings.aprsfiKey || !Bridge.api.aprs_lookup) return;
+    if (!netOn() || !S.settings.aprsfiKey || !Bridge.api.aprs_lookup) return;
     const calls = team().map(t => t.call).filter(c => !c.includes('*'));
     if (calls.length) {
       const r = await Bridge.api.aprs_lookup(S.settings.aprsfiKey, calls);
@@ -65,19 +75,19 @@ const Aprs = (() => {
     map.fitBounds(b, { padding: 80, maxZoom: 13, pitch: 0, bearing: 0, duration: 800 });
   }
   // the course changed: widen/move the area filter
-  function routeChanged() { if (S.settings.aprsOn && buildFilter() !== filterSent) connect(); }
+  function routeChanged() { if (netOn() && buildFilter() !== filterSent) connect(); }
 
   function setStatus(s) {
-    status = s;
+    status = s; CommandPost.onNet(s);
     $('aprs-status').textContent = 'Status: ' + s.text;
     const chip = $('chip-aprs');
-    chip.classList.toggle('hidden', !S.settings.aprsOn);
+    chip.classList.toggle('hidden', !active());
     const list = map ? Object.values(st).filter(x => shown(x)) : [];
     const bounds = map && map.getBounds();
     const inView = bounds ? list.filter(x => bounds.contains([x.lon, x.lat])).length : 0;
-    chip.textContent = s.ok || list.length ? `APRS: ${list.length} heard · ${inView} on screen` : 'APRS: ' + (S.settings.aprsOn ? 'connecting…' : 'off');
+    chip.textContent = s.ok || list.length ? `APRS: ${list.length} heard · ${inView} on screen` : 'APRS: ' + (netOn() ? 'connecting…' : CommandPost.radioOn() ? 'radio' : 'off');
     chip.title = 'Click to zoom out to all APRS stations';
-    chip.className = 'chip ' + (S.settings.aprsOn ? (s.ok ? 'ok' : 'warn') : 'hidden');
+    chip.className = 'chip ' + (active() ? (s.ok || (CommandPost.radioOn() && list.length) ? 'ok' : 'warn') : 'hidden');
   }
 
   // ---------------------------------------------------------------- packets from Python
@@ -90,7 +100,9 @@ const Aprs = (() => {
   }
   function onAprs(msg) {
     if (msg.type === 'status') return setStatus(msg);
-    if (msg.type === 'batch') { for (const m of msg.items) apply(m); drawSoon(); return; }
+    if (msg.type === 'rstatus') return CommandPost.onRadio(msg);
+    if (msg.type === 'rheard') return CommandPost.heardRadio(msg.call);
+    if (msg.type === 'batch') { for (const m of msg.items) { if (m.via === 'radio') CommandPost.heardRadio(m.call); apply(m); } drawSoon(); return; }
     if (msg.type === 'kill') { delete st[msg.call]; drawSoon(); return; }
     if (msg.type === 'pos') { apply(msg); drawSoon(); }
   }
@@ -99,10 +111,13 @@ const Aprs = (() => {
     const s = st[msg.call] || (st[msg.call] = { call: msg.call, trail: [] });
     const p = [msg.lon, msg.lat];
     const last = s.trail[s.trail.length - 1];
+    s.still = !!last && Geo.dist(last, p) <= 15 && msg.mph == null;   // same spot twice, no speed sent = parked
     if (!last || Geo.dist(last, p) > 15) s.trail.push(p);
     if (s.trail.length > 40) s.trail.shift();
-    Object.assign(s, { lat: msg.lat, lon: msg.lon, course: msg.course, mph: msg.mph, sym: msg.sym, comment: msg.comment, t: msg.t, object: msg.object });
+    Object.assign(s, { lat: msg.lat, lon: msg.lon, course: msg.course, mph: msg.mph, sym: msg.sym, comment: msg.comment, t: msg.t, object: msg.object, via: msg.via });
     s.team = member(msg.call) || (msg.from && member(msg.from));
+    // saved for mileage reports (but not objects a SAG merely placed on the map)
+    if (member(msg.call) || (s.team && !msg.object)) Reports.onStation(msg.call, nameOf(s), msg);
   }
 
   // ---------------------------------------------------------------- APRS symbols (same icon set as aprs.fi)
@@ -165,7 +180,7 @@ const Aprs = (() => {
     // tap a station for details (handlers survive style changes, so add them once)
     if (!clickWired) {
       clickWired = true;
-      map.on('click', 'aprs-icon', (e) => { const f = e.features[0]; if (f) showStation(f.properties.call); });
+      map.on('click', 'aprs-icon', (e) => { const f = e.features[0]; if (f && !CommandPost.placing()) showStation(f.properties.call); });
       map.on('mouseenter', 'aprs-icon', () => map.getCanvas().style.cursor = 'pointer');
       map.on('mouseleave', 'aprs-icon', () => map.getCanvas().style.cursor = '');
     }
@@ -179,7 +194,7 @@ const Aprs = (() => {
   const hiddenSet = () => new Set((S.settings.aprsHidden || []).map(c => c.toUpperCase()));
   const shown = (s, hid = hiddenSet()) => !hid.has(s.call.toUpperCase()) && (s.team || allMode() || !team().length);
   // where distances are measured from: our GPS, else the map center
-  const here = () => (S.lastFix ? [S.lastFix.lon, S.lastFix.lat] : [map.getCenter().lng, map.getCenter().lat]);
+  const here = () => CommandPost.post() || (S.lastFix ? [S.lastFix.lon, S.lastFix.lat] : [map.getCenter().lng, map.getCenter().lat]);
   const byDistance = (list) => { const h = here(); return list.map(s => ({ s, d: Geo.dist(h, [s.lon, s.lat]) })).sort((a, b) => a.d - b.d).map(x => x.s); };
   function setHidden(call, hide) {
     const h = hiddenSet(); call = call.toUpperCase();
@@ -208,7 +223,7 @@ const Aprs = (() => {
     // trails: SAGs always; with All APRS on, only moving stations (keeps the map readable)
     map.getSource('aprs-trails').setData({ type: 'FeatureCollection', features: list.filter(s => s.trail.length > 1 && (s.team || !allMode() || s.mph)).map(s => ({ type: 'Feature',
       geometry: { type: 'LineString', coordinates: s.trail }, properties: { team: !!s.team, stale: now - s.t > STALE } })) });
-    renderPanel();
+    renderPanel(); CommandPost.render();
   }
 
   // ---------------------------------------------------------------- SAG panel
@@ -248,8 +263,8 @@ const Aprs = (() => {
   function renderPanel(force) {
     const box = $('sag-list'); if (!box) return;
     const now = Date.now();
-    $('sag-panel').classList.toggle('hidden', !S.settings.aprsOn || !S.settings.sagPanel);
-    $('btn-sags').classList.toggle('hidden', !S.settings.aprsOn);
+    $('sag-panel').classList.toggle('hidden', !active() || !S.settings.sagPanel);
+    $('btn-sags').classList.toggle('hidden', !active());
     $('sag-filter').classList.toggle('on', filtering);
     const nHidden = (S.settings.aprsHidden || []).length;
     $('sag-filter').textContent = nHidden ? `Filter (${nHidden} hidden)` : 'Filter';
@@ -272,7 +287,7 @@ const Aprs = (() => {
       let where = '';
       if (r && r.mile != null) where = `mile ${r.mile.toFixed(1)}` + (r.ahead != null ? ` · ${fmtDist(Math.abs(r.ahead))} ${r.ahead >= 0 ? 'ahead' : 'behind'}` : '');
       else if (r && r.off != null) where = `${fmtDist(r.off)} off course`;
-      if (!where || (!s.team && !(r && r.mile != null))) { const h = here(); where = `${fmtDist(Geo.dist(h, [s.lon, s.lat]))} ${Geo.compass(Geo.bearing(h, [s.lon, s.lat]))}${S.lastFix ? '' : ' of map center'}`; }
+      if (!where || (!s.team && !(r && r.mile != null))) { const h = here(); where = `${fmtDist(Geo.dist(h, [s.lon, s.lat]))} ${Geo.compass(Geo.bearing(h, [s.lon, s.lat]))}${CommandPost.post() || S.lastFix ? '' : ' of map center'}`; }
       const moving = s.mph ? ` · ${s.mph} mph` : '';
       const note = !s.team && s.comment ? `<div class="sag-c">${esc(s.comment.slice(0, 50))}</div>` : '';
       return `<div class="sag ${now - s.t > STALE ? 'stale' : ''} ${s.team ? '' : 'other'}" data-call="${esc(s.call)}"><div class="sag-n">${esc(nameOf(s))}</div><div class="sag-t">${age(s.t)}</div><div class="sag-w">${where}${moving}</div>${note}</div>`;
@@ -290,7 +305,7 @@ const Aprs = (() => {
   // spoken summary: "Where are the SAGs?" / "Where is SAG 2?"
   function sayWhere(q) {
     const sags = Object.values(st).filter(s => s.team && shown(s) && Date.now() - s.t < GONE);
-    if (!S.settings.aprsOn) return Voice.say('APRS is turned off.', true, true);
+    if (!active()) return Voice.say('APRS is turned off.', true, true);
     let list = sags;
     if (q) {
       const n = q.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -304,7 +319,7 @@ const Aprs = (() => {
       const ago = Math.round((Date.now() - s.t) / 60e3);
       let w;
       if (r && r.mile != null) w = `mile ${r.mile.toFixed(1)}` + (r.ahead != null ? `, ${fmtDist(Math.abs(r.ahead), true)} ${r.ahead >= 0 ? 'ahead' : 'behind'}` : '');
-      else if (S.lastFix) w = `${fmtDist(Geo.dist([S.lastFix.lon, S.lastFix.lat], [s.lon, s.lat]), true)} ${Geo.compass(Geo.bearing([S.lastFix.lon, S.lastFix.lat], [s.lon, s.lat]))}`;
+      else if (CommandPost.post() || S.lastFix) w = `${fmtDist(Geo.dist(here(), [s.lon, s.lat]), true)} ${Geo.compass(Geo.bearing(here(), [s.lon, s.lat]))}`;
       else w = 'position known';
       return `${who}, ${w}${ago >= 2 ? `, ${ago} minutes ago` : ''}`;
     });
@@ -335,9 +350,22 @@ const Aprs = (() => {
     clearInterval(ageTimer); ageTimer = setInterval(draw, 30e3);
     setStatus(status); renderPanel();
     // stations heard in the last 3 hours (saved by the app), so the map isn't empty at startup
-    if (Bridge.api.aprs_cached && S.settings.aprsOn) Bridge.api.aprs_cached().then(items => { for (const m of items || []) apply(m); drawSoon(); });
+    if (Bridge.api.aprs_cached && active()) Bridge.api.aprs_cached().then(items => { for (const m of items || []) apply(m); drawSoon(); });
     connect();
   }
 
-  return { wire, addLayers, draw, renderPanel, routeChanged, sayWhere, connect, count: () => Object.keys(st).length };
+  // settings were swapped for another event's: show them and reconnect
+  function reload() {
+    segSet('aprs-on', S.settings.aprsOn ? 'on' : 'off'); segSet('aprs-scope', allMode() ? 'all' : 'team');
+    $('aprs-calls').value = S.settings.aprsCalls || '';
+    for (const s of Object.values(st)) s.team = member(s.call);
+    draw(); return connect();
+  }
+
+  // for the Command Post board
+  const byName = (a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true });
+  const sags = () => { const hid = hiddenSet(); return Object.values(st).filter(s => s.team && shown(s, hid)).sort(byName); };
+  const missing = () => { const hid = hiddenSet(), heard = Object.values(st); return team().filter(t => !hid.has(t.call) && !heard.some(s => s.team && s.team.call === t.call)); };
+
+  return { wire, reload, active, sags, missing, team, hasTeam: () => team().length > 0, nameOf, age, rel, showStation, addLayers, draw, renderPanel, routeChanged, sayWhere, connect, count: () => Object.keys(st).length };
 })();

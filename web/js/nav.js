@@ -266,6 +266,57 @@ const Nav = (() => {
     return { name, points: coords, turnPoints: [], waypoints: [{ lon: to[0], lat: to[1], name }], maneuvers, source: 'osrm', km: ng.length / 1000, kind: 'dest', dest: to };
   }
 
+  // Distances along the course from one spot. Where the course meets itself (a loop, an out-and-back, a crossing) you can
+  // change from one part to the other, so the answer is the real shortest way that stays on the course.
+  function courseWays(g, p) {
+    const STEP = 50, NEAR = 45;
+    let m = g.mesh;
+    if (!m) {
+      const n = Math.max(1, Math.ceil(g.length / STEP)), at = [], xy = [], cells = new Map(), next = [];
+      for (let i = 0; i <= n; i++) { at.push(pointAt(g, g.length * i / n)); xy.push(g.P.fwd(at[i])); }
+      const cell = (i) => [Math.floor(xy[i][0] / NEAR), Math.floor(xy[i][1] / NEAR)];
+      for (let i = 0; i <= n; i++) { const k = cell(i).join(); if (cells.has(k)) cells.get(k).push(i); else cells.set(k, [i]); }
+      for (let i = 0; i <= n; i++) {
+        const e = [], [cx, cy] = cell(i);
+        if (i) e.push([i - 1, g.length / n]);
+        if (i < n) e.push([i + 1, g.length / n]);
+        for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (const j of cells.get(x + ',' + y) || []) {
+          const d = Math.hypot(xy[i][0] - xy[j][0], xy[i][1] - xy[j][1]);
+          if (Math.abs(i - j) > 3 && d <= NEAR) e.push([j, d]);
+        }
+        next.push(e);
+      }
+      m = g.mesh = { xy, next };
+    }
+    const off = (q) => { const [x, y] = g.P.fwd(q); return m.xy.map(a => Math.hypot(a[0] - x, a[1] - y)); };
+    // places on the course this spot could belong to: the nearest one, and others about as near
+    const close = (d) => { const min = d.reduce((a, b) => Math.min(a, b), Infinity); return d.map((v, i) => (v <= min + NEAR ? i : -1)).filter(i => i >= 0); };
+    const cost = new Float64Array(m.xy.length).fill(Infinity), heap = [];
+    const push = (c, i) => { let k = heap.push([c, i]) - 1; while (k && heap[(k - 1) >> 1][0] > heap[k][0]) { const u = (k - 1) >> 1; [heap[u], heap[k]] = [heap[k], heap[u]]; k = u; } };
+    const pop = () => {
+      const top = heap[0], end = heap.pop();
+      if (heap.length) { heap[0] = end; for (let k = 0; ;) { let s = k; for (const c of [2 * k + 1, 2 * k + 2]) if (c < heap.length && heap[c][0] < heap[s][0]) s = c; if (s === k) break; [heap[s], heap[k]] = [heap[k], heap[s]]; k = s; } }
+      return top;
+    };
+    const d0 = off(p);
+    for (const i of close(d0)) { cost[i] = d0[i]; push(d0[i], i); }
+    while (heap.length) { const [c, i] = pop(); if (c > cost[i]) continue; for (const [j, d] of m.next[i]) if (c + d < cost[j]) { cost[j] = c + d; push(c + d, j); } }
+    return (q) => { const d = off(q); return Math.min(Geo.dist(p, q) < 100 ? Geo.dist(p, q) : Infinity, ...close(d).map(i => cost[i] + d[i])); };
+  }
+
+  // Drive time and distance from each place to one destination: [{sec, m} or null, ...]
+  async function driveTimes(from, to) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
+    try {
+      const res = await fetch('https://router.project-osrm.org/table/v1/driving/' + [...from, to].map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(';')
+        + `?sources=${from.map((_, i) => i).join(';')}&destinations=${from.length}&annotations=duration,distance`, { signal: c.signal });
+      if (!res.ok) throw new Error('routing server error ' + res.status);
+      const j = await res.json();
+      if (j.code !== 'Ok' || !j.distances) throw new Error('routing failed: ' + j.code);
+      return from.map((_, i) => (j.durations[i][0] != null && j.distances[i][0] != null ? { sec: j.durations[i][0], m: j.distances[i][0] } : null));
+    } finally { clearTimeout(t); }
+  }
+
   // OSRM driving route through waypoints (chunked); maneuvers with street names
   async function osrmRoute(wps, onProgress) {
     const CH = 60, coords = [], maneuvers = [];
@@ -317,5 +368,5 @@ const Nav = (() => {
     return { coords, maneuvers, ng };
   }
 
-  return { buildGeometry, detectManeuvers, prepare, reverse, instruction, Tracker, pointAt, bearingAt, snapToRoads, routeTo, snapGlobal };
+  return { buildGeometry, detectManeuvers, prepare, reverse, instruction, Tracker, pointAt, bearingAt, snapToRoads, routeTo, driveTimes, courseWays, snapGlobal };
 })();

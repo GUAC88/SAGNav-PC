@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAG NAV manual</title>
+<style>
+:root { --pink: #c4146f; --blue: #0b3d91; --line: #d5dbe2; --muted: #56616c; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1000px; padding: 32px 24px 80px; font: 18px/1.5 "Segoe UI", system-ui, sans-serif; color: #12161b; background: #fff; }
+h1 { font-size: 44px; line-height: 1.1; margin: 0; color: var(--blue); }
+.logo { float: left; width: 84px; border: 0; border-radius: 0; margin-right: 18px; }
+.by { margin: 6px 0 26px; color: var(--muted); }
+h2 { font-size: 30px; margin: 64px 0 8px; padding-top: 14px; border-top: 5px solid var(--blue); color: var(--blue); }
+h3 { font-size: 24px; margin: 0 0 8px; }
+section { padding: 26px 0; border-bottom: 1px solid var(--line); break-inside: avoid; }
+ol { margin: 8px 0 14px; padding: 0; list-style: none; counter-reset: n; }
+ol li { counter-increment: n; position: relative; padding: 4px 0 4px 44px; }
+ol li::before { content: counter(n); position: absolute; left: 0; top: 2px; width: 31px; height: 31px; border-radius: 50%; background: var(--pink); color: #fff; font-weight: 700; text-align: center; line-height: 31px; }
+img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+.side { display: grid; grid-template-columns: 1fr 400px; gap: 28px; align-items: start; }
+.wide img { width: 100%; }
+.tip { background: #eef3fb; border-radius: 8px; padding: 10px 14px; margin: 12px 0 0; font-size: 16px; }
+nav { columns: 2; column-gap: 40px; }
+nav b { display: block; margin: 12px 0 2px; break-after: avoid; }
+nav a { display: block; padding: 3px 0; color: var(--blue); }
+table { border-collapse: collapse; width: 100%; } td, th { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }
+td:first-child { font-weight: 600; width: 38%; }
+.print { float: right; font: inherit; font-size: 16px; padding: 8px 16px; cursor: pointer; }
+footer { margin-top: 40px; color: var(--muted); }
+@media screen and (max-width: 800px) { .side { grid-template-columns: 1fr; } nav { columns: 1; } }
+@media print { .print { display: none; } body { max-width: none; padding: 0; font-size: 11.5pt; } section { padding: 12px 0; } td, th { padding-top: 6px; padding-bottom: 6px; } footer { margin-top: 14px; } h2 { break-before: page; margin-top: 0; } .side { grid-template-columns: 1fr 270px; } .wide img { max-height: 3.5in; width: auto; } * { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+@page { margin: 14mm; }
+</style>
+</head>
+<body>
+<button class="print" onclick="print()">Print</button>
+<img class="logo" src="logo.png" alt="">
+<h1>SAG NAV</h1>
+<p class="by">How to do things, with pictures. Created by KJ5JDO.</p>
+<p>Find your task below. The pink numbers in each picture match the numbered steps beside it.</p>
+
+<nav aria-label="Contents">
+  <b>Start here</b><a href="#main">The main screen</a>
+  <b>In a SAG vehicle</b><a href="#route">Load a route</a><a href="#gps">Connect your GPS</a><a href="#event">Turn on Event mode</a><a href="#drive">Drive the course</a><a href="#sags">See the other SAGs</a>
+  <b>At the command post</b><a href="#cp">Turn on Command Post mode</a><a href="#loc">Set your location</a><a href="#board">Read the board</a><a href="#close">Send a SAG to a rider</a><a href="#visitor">Show visitors the map</a><a href="#radio">Receive SAGs by radio</a>
+  <b>Save time next year</b><a href="#save">Save your event</a><a href="#open">Open a previous event</a><a href="#newroute">Use this year's route</a><a href="#file">Use an event on another laptop</a>
+  <b>After the event</b><a href="#miles">See miles driven</a><a href="#report">Make a mileage report</a><a href="#cplog">Make a command post report</a>
+  <b>Help</b><a href="#fix">If something isn't working</a>
+</nav>
+
+<h2>Start here</h2>
+<section id="main" class="wide">
+  <h3>The main screen</h3>
+  <ol>
+    <li><b>Routes:</b> load a course and start driving it.</li>
+    <li><b>Reports:</b> miles and maps for every SAG.</li>
+    <li><b>Settings:</b> GPS, APRS, Event mode and Command Post mode.</li>
+    <li><b>Help:</b> opens this manual.</li>
+    <li><b>Map buttons:</b> zoom in, zoom out, turn the map, show the whole route.</li>
+  </ol>
+  <img src="main.jpg" alt="Main screen with the buttons numbered">
+</section>
+
+<h2>In a SAG vehicle</h2>
+<section id="route" class="side">
+  <div><h3>Load a route</h3><p>Press <b>Routes</b> on the bottom bar.</p>
+  <ol>
+    <li>Press <b>Import route file</b> and choose the file from the event organizer. GPX, KML and most other route files work.</li>
+    <li>Click the route in the list. It is drawn on the map.</li>
+    <li>Press <b>Start</b> when you are ready to drive.</li>
+  </ol>
+  <p class="tip">Rest stops saved in the file show up as checkpoints by themselves.</p></div>
+  <img src="routes.jpg" alt="Routes panel">
+</section>
+<section id="gps" class="side">
+  <div><h3>Connect your GPS</h3><p>Plug in the GPS, then press <b>Settings</b> and scroll down to <b>GPS source</b>.</p>
+  <ol>
+    <li>Press <b>USB / serial GPS</b>.</li>
+    <li>Choose the GPS from the list. Press the round arrow if you don't see it.</li>
+    <li>Press <b>Connect</b>. The GPS label at the top of the map turns green.</li>
+  </ol>
+  <p class="tip">Is the GPS built into your tablet? Press <b>Windows Location</b> instead.</p></div>
+  <img src="gps.jpg" alt="GPS settings">
+</section>
+<section id="event" class="side">
+  <div><h3>Turn on Event mode</h3><p>Press <b>Settings</b>. Event mode is at the top.</p>
+  <ol><li>Press <b>On — SAG / support vehicle</b>.</li></ol>
+  <p>You now get course miles, checkpoints and the Reverse button.</p></div>
+  <img src="eventmode.jpg" alt="Event mode switch">
+</section>
+<section id="drive" class="wide">
+  <h3>Drive the course</h3>
+  <ol>
+    <li>Your next turn. It is also spoken.</li>
+    <li>Your course mile. Use it to call out your position on the radio.</li>
+    <li>Distance to the next checkpoint.</li>
+    <li><b>Reverse:</b> go back along the course. Press it again to go forward.</li>
+    <li><b>CP:</b> add a checkpoint where you are now.</li>
+  </ol>
+  <img src="driving.jpg" alt="Screen while driving">
+</section>
+<section id="sags" class="side">
+  <div><h3>See the other SAGs</h3><p>Press <b>Settings</b> and find <b>APRS</b>. This needs internet and a ham callsign.</p>
+  <ol>
+    <li>Press <b>On (internet, APRS-IS)</b>.</li>
+    <li>Type your own callsign.</li>
+    <li>Type each SAG as <b>name = callsign</b>, with commas between them.</li>
+  </ol>
+  <p class="tip">SAG NAV only listens. It never transmits. A SAG appears when its radio next sends a position, which can take several minutes.</p></div>
+  <img src="aprs.jpg" alt="APRS settings">
+</section>
+
+<h2>At the command post</h2>
+<section id="cp" class="side">
+  <div><h3>Turn on Command Post mode</h3><p>Press <b>Settings</b>.</p>
+  <ol><li>Under <b>Command Post mode</b>, press <b>On — monitor from a fixed post</b>.</li></ol>
+  <p>Navigation is replaced by a large board of every SAG. You do not need a GPS.</p>
+  <p class="tip">First time? Enter your SAGs first: <a href="#sags">See the other SAGs</a>.</p></div>
+  <img src="cpmode.jpg" alt="Command Post mode switch">
+</section>
+<section id="loc" class="wide">
+  <h3>Set your location</h3>
+  <ol>
+    <li>Press <b>Set my location</b>. Once a location is set, this button says <b>Change location</b>. It says <b>Cancel</b> while you are choosing.</li>
+    <li>Click the map where you are. If you have saved places, they are listed here: just press one.</li>
+    <li>Or press <b>Search</b>, type an address or grid square, choose it and press <b>I'm here</b>.</li>
+  </ol>
+  <img src="location.jpg" alt="Choosing the command post location">
+</section>
+<section id="savespot" class="side">
+  <div><h3>Save the location for next time</h3><p>After you pick a new spot, the app offers to save it.</p>
+  <ol>
+    <li>Type a name, such as Finish line.</li>
+    <li>Press <b>Save</b>. Next time, press <b>Change location</b> and choose it.</li>
+  </ol>
+  <p class="tip">A little off? Drag the blue CP marker on the map.</p></div>
+  <img src="savespot.jpg" alt="Naming the location">
+</section>
+<section id="board" class="wide">
+  <h3>Read the board</h3>
+  <ol>
+    <li>The SAG's name. Click it to find that SAG on the map.</li>
+    <li>How fast it is moving.</li>
+    <li>How long ago it was last heard.</li>
+    <li>Its course mile, and how far it is from you.</li>
+    <li>Miles driven today.</li>
+  </ol>
+  <img src="board.jpg" alt="Command Post board">
+  <p class="tip">A SAG that has not been heard for 15 minutes turns amber and is announced out loud. You can change the 15 minutes in Settings. <b>Keep all in view</b> moves the map for you so every SAG stays on screen.</p>
+</section>
+<section id="close">
+  <div class="side"><div><h3>Send a SAG to a rider</h3>
+  <ol>
+    <li>Press <b>Rider needs help</b>. The button says <b>Cancel</b> while you choose the place.</li>
+    <li>Choose what they need: medical response, retiring from the event, or a mechanical issue. You can skip this and choose it later.</li>
+    <li>Click the map where the rider is. Or type a course mile, a checkpoint or an address, and press <b>Find</b>.</li>
+  </ol></div>
+  <img src="riderask.jpg" alt="Asking where the rider is"></div>
+  <div class="wide"><p>It tells you which SAG to call:</p>
+  <ol>
+    <li>Call this SAG on the radio. It is the closest one, by miles along the course. For a mechanical issue it is the mechanic.</li>
+    <li>When they answer, press <b>is going</b>. The board then follows that SAG to the rider.</li>
+    <li>No answer? Use the next SAG on the list.</li>
+    <li>Wrong spot? Drag the red Rider marker.</li>
+  </ol>
+  <img src="rider.jpg" alt="The card that names the closest SAG">
+  <p>When APRS shows them at the rider, the card changes to <b>on site</b> by itself and says so out loud. If they tell you first, press <b>On site</b>.</p>
+  <p class="tip"><b>Who is the mechanic?</b> In Settings, add <b>aka Mechanic</b> to that SAG: <b>SAG 4 aka Mechanic = callsign</b>. For a medic, add <b>aka Medic</b>.</p>
+  <p class="tip">When it's over, press <b>Rider is taken care of</b>. A SAG already helping a rider, or not heard lately, is not suggested first. If a SAG or rider is off the course, the distance is by road. Visitors never see the rider.</p></div>
+</section>
+<section id="visitor">
+  <div class="side"><div><h3>Show visitors the map on another screen</h3><p>Connect a TV or second monitor. In Windows, press <b>Windows key + P</b> and choose <b>Extend</b>.</p>
+  <ol><li>Press <b>Visitor display</b>. Press it again to close the display.</li></ol>
+  <p class="tip">If it opens on your own screen, drag it to the other one and press <b>F11</b>. You can change its title in Settings.</p></div>
+  <img src="display-button.jpg" alt="Visitor display button"></div>
+  <p>Visitors see this. They can't change anything on your screen.</p>
+  <div class="wide"><img src="display.jpg" alt="The visitor display with the course, the SAGs and their distance from the command post"></div>
+</section>
+<section id="radio" class="side">
+  <div><h3>Receive SAGs by radio, no internet</h3><p>You need a radio or TNC that can send received packets to the computer. Press <b>Settings</b> and find <b>APRS from a radio</b>. It is only there in Command Post mode.</p>
+  <ol>
+    <li>Press <b>USB / serial / Bluetooth</b>. For Direwolf, press <b>Direwolf / network</b>.</li>
+    <li>Choose the radio's COM port.</li>
+    <li>Choose the same speed that the radio is set to.</li>
+    <li>Watch this line. It counts the packets heard.</li>
+  </ol>
+  <p class="tip">Turn on KISS or packet monitor in the radio's own menu. SAG NAV never transmits. With no radio, or if it misses a SAG, online APRS fills in by itself. That needs internet and your callsign in Settings.</p></div>
+  <img src="radio.jpg" alt="Radio settings">
+</section>
+
+<h2>Save time next year</h2>
+<section id="save" class="side">
+  <div><h3>Save your event</h3><p>Set everything up once, in Command Post mode. Then:</p>
+  <ol>
+    <li>Press <b>Events</b>.</li>
+    <li>Type the event's name.</li>
+    <li>Press <b>Save</b>.</li>
+  </ol>
+  <p>This saves the SAGs, route, checkpoints, location, visitor title, alert time and radio.</p>
+  <p class="tip">Changed something later? Save again with the same name.</p></div>
+  <img src="saveevent.jpg" alt="Saving an event">
+</section>
+<section id="open" class="side">
+  <div><h3>Open a previous event, and more</h3><p>Press <b>Events</b>.</p>
+  <ol>
+    <li>Press the event's name. Everything loads at once.</li>
+    <li><b>To file:</b> makes an extra copy for another laptop.</li>
+    <li><b>Open event file:</b> opens a copy from another laptop.</li>
+    <li><b>Use a new route file:</b> for when the course has changed.</li>
+  </ol></div>
+  <img src="events.jpg" alt="Events panel">
+</section>
+<section id="newroute" class="side">
+  <div><h3>Use this year's route</h3>
+  <p>Open the event, press <b>Events</b>, then <b>Use a new route file</b>, and choose the new file.</p>
+  <ol><li>Check the summary, then press <b>OK</b>.</li></ol>
+  <p>Checkpoints come from the new file. If it has none, last year's are kept where they are still on the course. Last year's route stays in your Routes list.</p></div>
+  <img src="newroute.jpg" alt="Route updated summary">
+</section>
+<section id="file">
+  <h3>Use an event on another laptop</h3>
+  <ol>
+    <li>On the first laptop, press <b>Events</b>, then <b>To file</b>, and save it to a USB stick. The event also stays on that laptop.</li>
+    <li>On the other laptop, turn on Command Post mode, press <b>Events</b>, then <b>Open event file</b>.</li>
+    <li>If you use a radio, choose its COM port in Settings. Every laptop keeps its own radio settings.</li>
+  </ol>
+</section>
+
+<h2>After the event</h2>
+<section id="miles" class="side">
+  <div><h3>See miles driven</h3><p>Press <b>Reports</b>. SAGs on your list are recorded by themselves whenever SAG NAV is open and hears them.</p>
+  <ol>
+    <li>Choose the day.</li>
+    <li>Set the start and end time of the event, to leave out the drive there and back.</li>
+    <li>Read the miles. Untick any SAG you don't want.</li>
+    <li>Press <b>Show on map</b> to see where they drove.</li>
+  </ol></div>
+  <img src="reports.jpg" alt="Reports panel">
+</section>
+<section id="makereport" class="side">
+  <div><h3 id="report">Make a mileage report</h3><p>Scroll down in the same panel.</p>
+  <ol>
+    <li>Type a title, or leave it as it is.</li>
+    <li>Press <b>Create mileage report</b>. It opens by itself.</li>
+  </ol>
+  <p>Everything is saved in your Documents folder under <b>SAG NAV Reports</b>: the report, a spreadsheet and a map file.</p></div>
+  <img src="makereport.jpg" alt="Create report button">
+</section>
+<section id="print" class="wide">
+  <h3>Print the report</h3>
+  <ol><li>Press <b>Print / save as PDF</b>.</li></ol>
+  <img src="report.jpg" alt="A finished report">
+  <p class="tip">Miles read a little lower than the vehicle's odometer, because they are measured in straight lines between the positions received. Dashed lines are estimates where no position was heard for over 10 minutes.</p>
+</section>
+
+<section id="cplog">
+  <div class="side"><div><h3>Make a command post report</h3><p>This is a separate report of every rider call. Press <b>Reports</b> and scroll down to <b>Command post log</b>. It uses the day and times chosen at the top.</p>
+  <ol>
+    <li>Check the list of rider calls.</li>
+    <li>Press <b>Create command post report</b>. It opens by itself.</li>
+  </ol>
+  <p class="tip">The log is kept for you while Command Post mode is on. It shows rider locations and medical calls, so think about who you share it with.</p></div>
+  <img src="cplog.jpg" alt="Command post log in the Reports panel"></div>
+  <p>It shows what each rider needed, when they were reported, who went, and how long it took. SAGs that went quiet are logged too.</p>
+  <div class="wide"><img src="cpreport.jpg" alt="A finished command post report"></div>
+</section>
+
+<h2 id="fix">If something isn't working</h2>
+<table>
+  <tr><th>What you see</th><th>What to do</th></tr>
+  <tr><td>No SAGs appear</td><td>Check the callsigns in Settings, including the number after the dash. Then wait: a SAG appears only when its radio next sends a position.</td></tr>
+  <tr><td>“APRS: off” or “Server refused login”</td><td>Turn APRS on and enter your own callsign in Settings.</td></tr>
+  <tr><td>A SAG's name is amber</td><td>It has not been heard for a while. Call it on the radio.</td></tr>
+  <tr><td>“GPS: no fix”</td><td>Move the GPS to a window or outside and wait a minute.</td></tr>
+  <tr><td>“GPS: signal lost”</td><td>Unplug the GPS, plug it back in, then press <b>Connect</b> in Settings.</td></tr>
+  <tr><td>Radio: “in use by another program”</td><td>Close the other radio program.</td></tr>
+  <tr><td>Radio: “sending data, but no APRS packets”</td><td>Choose the same speed as the radio, and turn on KISS or packet monitor in the radio's menu.</td></tr>
+  <tr><td>Radio connected, but nothing is heard</td><td>Check that the radio is on the APRS frequency. Then open <b>Connected, but nothing is heard?</b> in Settings.</td></tr>
+  <tr><td>No internet</td><td>The Oklahoma map keeps working. If it doesn't, run <b>Get Offline Map</b> in the SAG NAV folder once while you have internet. Use a radio to receive SAGs.</td></tr>
+  <tr><td>Start does nothing</td><td>Turn off Command Post mode in Settings. It replaces navigation.</td></tr>
+  <tr><td>No voice</td><td>Press the speaker button on the bottom bar.</td></tr>
+</table>
+<footer>SAG NAV, created by KJ5JDO. Maps © OpenStreetMap contributors. The callsigns in the pictures are examples.</footer>
+</body>
+</html>

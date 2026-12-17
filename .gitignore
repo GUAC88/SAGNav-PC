@@ -5,7 +5,11 @@
 /voices/
 /speech/
 /tools/pmtiles.exe
+/tools/demo/
 *.pmtiles
 *.part
 __pycache__/
 selftest.txt
+/.venv/
+/tools/pmtiles
+linux-test/

@@ -33,12 +33,145 @@ if not os.path.isdir(OFFLINE_DIR):
     OFFLINE_DIR = os.path.join(WEB_DIR, "offline")
 PMTILES_PATH = os.path.join(OFFLINE_DIR, "oklahoma.pmtiles")
 
-USER_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "OKNav")
+# Demo: simulated SAGs, its own data folder, no APRS network and no radio. Started with --demo, or by a demo.txt beside the exe
+DEMO = "--demo" in sys.argv or os.path.exists(os.path.join(DATA_ROOT, "demo.txt"))
+LINUX = sys.platform.startswith("linux")
+USER_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config") if LINUX
+                        else os.environ.get("APPDATA", os.path.expanduser("~")), "OKNav Demo" if DEMO else "OKNav")
 ROUTES_DIR = os.path.join(USER_DIR, "routes")
 SETTINGS_PATH = os.path.join(USER_DIR, "settings.json")
+TRACKS_DIR = os.path.join(USER_DIR, "tracks")  # one .jsonl file per day: where each SAG has been
 os.makedirs(ROUTES_DIR, exist_ok=True)
+LOGS_DIR = os.path.join(USER_DIR, "log")  # command post log, one .jsonl file per day
+os.makedirs(TRACKS_DIR, exist_ok=True)
+os.makedirs(LOGS_DIR, exist_ok=True)
+
+_file_lock = threading.RLock()  # the page's calls run on separate threads: never read a file while it is being saved
+
+
+def read_json(path):
+    with _file_lock, open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def write_json(path, data):
+    """All or nothing: the old file stays until the new one is completely on disk."""
+    text = json.dumps(data)
+    with _file_lock:
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        for attempt in range(20):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:  # antivirus or a backup program has it open for a moment
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
+
+
+def open_path(path):
+    """Open a file in the program the user normally uses for it."""
+    if LINUX:
+        import subprocess
+        subprocess.Popen(["xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    else:
+        os.startfile(path)
+
+
+class LinuxSound:
+    """Plays a wav file without waiting for it, like winsound does on Windows."""
+    proc = None
+
+    @classmethod
+    def play(cls, path):
+        import shutil
+        import subprocess
+        cls.stop()
+        for player in ("pw-play", "paplay", "aplay"):
+            if shutil.which(player):
+                cls.proc = subprocess.Popen([player, path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
+        raise RuntimeError("no sound player found: install alsa-utils")
+
+    @classmethod
+    def stop(cls):
+        p, cls.proc = cls.proc, None
+        if p:
+            if p.poll() is None:
+                p.terminate()
+            p.wait()
+
+
+class LinuxAwake:
+    """Holds off sleep and the screen saver. Both holds end by themselves if the app dies."""
+    proc = None
+    cookie = None
+
+    @classmethod
+    def _saver(cls, call, *args):
+        from qtpy.QtDBus import QDBusConnection, QDBusInterface
+        name = "org.freedesktop.ScreenSaver"
+        reply = QDBusInterface(name, "/org/freedesktop/ScreenSaver", name, QDBusConnection.sessionBus()).call(call, *args)
+        return (reply.arguments() or [None])[0] if not reply.errorName() else None
+
+    @classmethod
+    def set(cls, on):
+        import shutil
+        import subprocess
+        if on and cls.proc is None and shutil.which("systemd-inhibit"):
+            cls.proc = subprocess.Popen(["systemd-inhibit", "--what=idle:sleep", "--who=SAG NAV", "--why=Navigating",
+                                         "tail", f"--pid={os.getpid()}", "-f", "/dev/null"],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif not on and cls.proc is not None:
+            cls.proc.terminate()
+            cls.proc.wait()
+            cls.proc = None
+        try:
+            if on and cls.cookie is None:
+                cls.cookie = cls._saver("Inhibit", "SAG NAV", "Navigating")
+            elif not on and cls.cookie is not None:
+                from qtpy.QtCore import QMetaType
+                from qtpy.QtDBus import QDBusArgument
+                arg = QDBusArgument()
+                arg.add(int(cls.cookie), QMetaType.Type.UInt.value)
+                cls._saver("UnInhibit", arg)
+                cls.cookie = None
+        except Exception as e:  # no desktop session bus: the systemd hold above still works
+            print("Screen saver:", e)
+
+
+class GpsdPort:
+    """Reads a GPS through gpsd, so it can be shared with other ham programs. Looks like a serial port."""
+
+    def __init__(self, host="127.0.0.1", port=2947):
+        import socket
+        self.sock = socket.create_connection((host, port), timeout=5)
+        self.sock.settimeout(1)
+        self.sock.sendall(b'?WATCH={"enable":true,"nmea":true};\n')
+
+    def read(self, n):
+        import socket
+        try:
+            data = self.sock.recv(n)
+        except socket.timeout:
+            return b""
+        if not data:
+            raise ConnectionError("gpsd closed the connection")
+        return data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.sock.close()
+
 
 window = None
+display = None  # visitor display window (Command Post mode)
 
 
 # ---------------------------------------------------------------- NMEA GPS
@@ -65,6 +198,9 @@ def _nmea_ok(line):
         return False
 
 
+NO_PERMISSION = "Linux is not letting you use {} yet. Run install-linux.sh, then restart the computer"
+
+
 class SerialGps:
     def __init__(self, push):
         self.push = push
@@ -87,8 +223,8 @@ class SerialGps:
     def _run(self, port, baud):
         while not self.stop_evt.is_set():
             try:
-                with serial.Serial(port, baud, timeout=1) as ser:
-                    self.push({"type": "status", "text": f"Connected {port} @ {baud}"})
+                with GpsdPort() if port == "gpsd" else serial.Serial(port, baud, timeout=1) as ser:
+                    self.push({"type": "status", "text": "Connected to gpsd" if port == "gpsd" else f"Connected {port} @ {baud}"})
                     buf = b""
                     while not self.stop_evt.is_set():
                         chunk = ser.read(512)
@@ -106,6 +242,10 @@ class SerialGps:
                             if line.startswith("$") and _nmea_ok(line):
                                 self._sentence(line)
             except Exception as e:  # unplugged, busy, wrong port...
+                if port == "gpsd":
+                    e = "gpsd is not running. Start it, or choose USB / serial GPS"
+                elif LINUX and "Permission denied" in str(e):
+                    e = NO_PERMISSION.format(port)
                 self.push({"type": "status", "text": f"GPS error: {e}. Retrying..."})
                 self.stop_evt.wait(3)
 
@@ -194,17 +334,19 @@ class Speaker:
         self.q.put((text, name, rate))
 
     def stop(self):
-        import winsound
         while not self.q.empty():
             try:
                 self.q.get_nowait()
             except Exception:
                 break
         self.stop_evt.set()
-        winsound.PlaySound(None, 0)
+        if LINUX:
+            LinuxSound.stop()
+        else:
+            import winsound
+            winsound.PlaySound(None, 0)
 
     def _run(self):
-        import winsound
         n = 0
         while True:
             text, name, rate = self.q.get()
@@ -216,7 +358,11 @@ class Speaker:
                     fh.write(data)
                 self.stop_evt.clear()
                 self.busy = True
-                winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+                if LINUX:
+                    LinuxSound.play(path)
+                else:
+                    import winsound
+                    winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
                 self.stop_evt.wait(dur + 0.15)
             except Exception as e:
                 print("TTS error:", e)
@@ -406,6 +552,7 @@ class AprsIs:
         self.pending = {}            # call -> latest position, sent to the page once a second
         self.known = {}              # call -> latest position, saved to disk so a restart isn't empty
         self.plock = threading.Lock()
+        self.recent = {}             # (call, packet) -> when, to drop the 2nd copy (digipeated, or radio + internet)
         self._load_cache()
         threading.Thread(target=self._flusher, daemon=True).start()
 
@@ -496,7 +643,7 @@ class AprsIs:
                 self.sock.settimeout(75)  # servers send a keepalive every ~20 s
                 f = self.sock.makefile("rb")
                 f.readline()
-                login_line = f"user {login} pass -1 vers SAGNav 1.1 filter {filt}"
+                login_line = f"user {login} pass -1 vers SAGNav 1.2 filter {filt}"
                 self.sock.sendall((login_line + "\r\n").encode("ascii", "ignore"))
                 self.push({"type": "status", "text": f"Listening (receive only) via {host}", "ok": True})
                 n = 0
@@ -525,17 +672,36 @@ class AprsIs:
                     pass
         self.push({"type": "status", "text": "Off", "ok": False})
 
-    def _packet(self, aprslib, line):
+    def _seen(self, frm, body):
+        """True when this exact packet already arrived in the last 30 s by any path."""
+        now = time.time()
+        key = (frm, body.strip())
+        with self.plock:
+            if len(self.recent) > 3000:
+                self.recent = {k: t for k, t in self.recent.items() if now - t < 30}
+            if now - self.recent.get(key, 0) < 30:
+                return True
+            self.recent[key] = now
+        return False
+
+    def _packet(self, aprslib, line, via="net"):
+        """Handle one "FROM>TO,PATH:data" packet. Returns True if it was a readable APRS packet."""
         try:
             p = aprslib.parse(line)
+            if p.get("format") == "thirdparty":  # relayed by an IGate: use the packet inside
+                p = p["subpacket"]
         except Exception:
-            return
+            return False
         if "latitude" not in p or "longitude" not in p:
-            return
+            return True
         name = p.get("object_name") or p.get("item_name")
+        if self._seen(p.get("from"), p.get("raw", line).partition(":")[2]):
+            if via == "radio":  # the internet copy came first; still let the page know the radio hears this SAG
+                self.push({"type": "rheard", "call": (name or p.get("from", "?")).strip()})
+            return True
         if name is not None and p.get("alive") is False:
             self.push({"type": "kill", "call": name.strip()})
-            return
+            return True
         spd = p.get("speed")  # km/h
         call = (name or p.get("from", "?")).strip()
         with self.plock:
@@ -545,8 +711,10 @@ class AprsIs:
                 "course": p.get("course"), "mph": round(spd / 1.609344) if spd is not None else None,
                 "sym": (p.get("symbol_table") or "/") + (p.get("symbol") or "."),
                 "comment": (p.get("comment") or "")[:60], "t": time.time() * 1000,
+                "via": via,
             }
             self.known[call] = self.pending[call]
+        return True
 
     def aprsfi(self, key, calls):
         """Last known positions of named stations from aprs.fi (needs the user's free API key)."""
@@ -557,7 +725,7 @@ class AprsIs:
             return []
         url = "https://api.aprs.fi/api/get?" + urllib.parse.urlencode(
             {"name": ",".join(names), "what": "loc", "apikey": key, "format": "json"})
-        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.1 (desktop navigation app)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2 (desktop navigation app)"})
         with urllib.request.urlopen(req, timeout=10) as r:
             j = json.loads(r.read().decode("utf-8"))
         if j.get("result") != "ok":
@@ -578,6 +746,201 @@ class AprsIs:
         return out
 
 
+# ---------------------------------------------------------------- APRS from a radio (receive only)
+def ax25_to_text(frame):
+    """AX.25 UI frame -> "FROM>TO,PATH:data", or None if it isn't an APRS packet."""
+    addrs, i = [], 0
+    while True:
+        if i + 7 > len(frame) or len(addrs) > 10:
+            return None
+        a = frame[i:i + 7]
+        call = "".join(chr(c >> 1) for c in a[:6]).strip()
+        ssid = (a[6] >> 1) & 0x0F
+        addrs.append((call + (f"-{ssid}" if ssid else ""), bool(a[6] & 0x80)))
+        i += 7
+        if a[6] & 1:
+            break
+    if len(addrs) < 2 or frame[i:i + 2] != b"\x03\xf0":
+        return None
+    path = "".join("," + c + ("*" if used else "") for c, used in addrs[2:])
+    return f"{addrs[1][0]}>{addrs[0][0]}{path}:" + frame[i + 2:].decode("latin-1").rstrip("\r\n")
+
+
+class PacketStream:
+    """Turns the bytes from a TNC or radio into packets. Understands KISS frames and the plain text
+    packet monitor many radios/TNCs print ("CALL>APRS,WIDE1-1:data", data possibly on the next line)."""
+    import re
+    HEAD = re.compile(r"([A-Z0-9]{3,9}(?:-\d{1,2})?)>([A-Z0-9-]+(?:,[A-Z0-9*-]+)*)"
+                      r"\s*(?:\[[^\]]*\])?\s*(?:<[^>]*>)?\s*:(.*)$", re.S)
+
+    def __init__(self):
+        self.kbuf = self.tbuf = b""
+        self.kiss = False  # True once a good KISS frame arrives; until then both forms are tried
+        self.head = None   # text header still waiting for its data line
+
+    def feed(self, chunk):
+        out = self._kiss(chunk)
+        if out:
+            self.kiss = True
+        return out if self.kiss else self._text(chunk)
+
+    def _kiss(self, chunk):
+        out = []
+        *frames, self.kbuf = (self.kbuf + chunk).split(b"\xc0")
+        self.kbuf = self.kbuf[-4096:]
+        for f in frames:
+            if len(f) > 16 and f[0] & 0x0F == 0:
+                t = ax25_to_text(f[1:].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb"))
+                if t:
+                    out.append(t)
+        return out
+
+    def _text(self, chunk):
+        out = []
+        *lines, self.tbuf = (self.tbuf + chunk).replace(b"\r", b"\n").split(b"\n")
+        self.tbuf = self.tbuf[-4096:]
+        for raw in lines:
+            line = raw.decode("latin-1")
+            if not line.strip():
+                continue
+            m = self.HEAD.search(line)
+            if m:
+                self.head = None
+                start = f"{m.group(1)}>{m.group(2)}:"
+                if m.group(3).strip():
+                    out.append(start + m.group(3))
+                else:
+                    self.head = start
+            elif self.head:
+                out.append(self.head + line)
+                self.head = None
+        return out
+
+
+class AprsRadio:
+    """APRS heard off the air, from a serial TNC/radio or a network TNC such as Direwolf.
+    Receive only: this class never writes to the port, so it cannot transmit."""
+
+    def __init__(self, push, aprs):
+        self.push, self.aprs = push, aprs
+        self.thread = None
+        self.stop_evt = threading.Event()
+        self.count = 0
+
+    def start(self, cfg):
+        self.stop()
+        if cfg.get("kind") == "serial":
+            if serial is None:
+                return "pyserial not installed"
+            if not cfg.get("port"):
+                return "Choose the radio's COM port"
+        self.count = 0
+        # each connection gets its own stop flag, so an old one that is slow to close can't come back
+        self.stop_evt = threading.Event()
+        self.thread = threading.Thread(target=self._run, args=(dict(cfg), self.stop_evt), daemon=True)
+        self.thread.start()
+        return "ok"
+
+    def stop(self):
+        self.stop_evt.set()
+        if self.thread:
+            self.thread.join(timeout=3)
+        self.thread = None
+
+    def _status(self, text, ok):
+        self.push({"type": "rstatus", "text": text, "ok": ok})
+
+    @staticmethod
+    def _explain(cfg, e):
+        if cfg.get("kind") == "serial":
+            port, text = cfg["port"], str(e)
+            if LINUX and "Permission denied" in text:
+                return NO_PERMISSION.format(port) + "."
+            if "could not open" in text and "PermissionError" in text:
+                return f"{port} is in use by another program. Close it and this will connect by itself."
+            return f"{port} is not connected. Plug the radio in and this will connect by itself."
+        return (f"Nothing is answering at {cfg.get('host')}:{cfg.get('tcpPort')}. "
+                "Start Direwolf (or your TNC program) and this will connect by itself.")
+
+    def _open(self, cfg):
+        """-> (name, read function returning b"" when nothing arrived, close function)"""
+        if cfg.get("kind") == "serial":
+            lines = bool(cfg.get("lines"))
+            ser = serial.Serial()
+            ser.port, ser.baudrate, ser.timeout = cfg["port"], int(cfg.get("baud") or 9600), 1
+            # Set before opening: on many radio interfaces raising RTS or DTR keys the transmitter
+            ser.rts = ser.dtr = lines
+            ser.open()
+            return cfg["port"], lambda: ser.read(max(1, ser.in_waiting)), ser.close
+        import socket
+        host, port = cfg.get("host") or "127.0.0.1", int(cfg.get("tcpPort") or 8001)
+        sock = socket.create_connection((host, port), timeout=10)
+        sock.settimeout(1)
+
+        def read():
+            try:
+                data = sock.recv(4096)
+            except socket.timeout:
+                return b""
+            if not data:
+                raise ConnectionError("connection closed")
+            return data
+        return f"{host}:{port}", read, sock.close
+
+    def _run(self, cfg, stop):
+        import aprslib
+        while not stop.is_set():
+            close = None
+            try:
+                name, read, close = self._open(cfg)
+                self._status(f"Connected to {name}. Waiting for packets…", True)
+                stream = PacketStream()
+                got, good, hinted = 0, 0, False
+                while not stop.is_set():
+                    data = read()
+                    got += len(data)
+                    if got > 3000 and not good and not hinted:
+                        hinted = True
+                        self._status(f"{name} is sending data, but no APRS packets. Check the speed (baud) and "
+                                     "that the radio is set to KISS or packet monitor.", False)
+                    for line in stream.feed(data) if data else ():
+                        if self.aprs._packet(aprslib, line, "radio"):
+                            self.count += 1
+                            good += 1
+                            self._status(f"{name}: {self.count} packets heard, last from {line.split('>')[0]}", True)
+            except Exception as e:  # unplugged, port busy, Direwolf not running...
+                if not stop.is_set():
+                    self._status(self._explain(cfg, e), False)
+                    stop.wait(5)
+            finally:
+                if close:
+                    try:
+                        close()
+                    except Exception:
+                        pass
+        self._status("Off", False)
+
+
+# ---------------------------------------------------------------- SAG tracks + reports
+def documents_dir():
+    """The user's real Documents folder (it may be redirected to OneDrive)."""
+    if LINUX:
+        import subprocess
+        try:
+            got = subprocess.run(["xdg-user-dir", "DOCUMENTS"], capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            got = ""
+        return got or os.path.join(os.path.expanduser("~"), "Documents")
+    buf = ctypes.create_unicode_buffer(260)
+    if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:
+        return buf.value
+    return os.path.join(os.path.expanduser("~"), "Documents")
+
+
+def safe_name(s, default="report"):
+    return ("".join(c if c.isalnum() or c in " -_.()" else "-" for c in str(s)).strip(" .") or default)[:100]
+
+
 # ---------------------------------------------------------------- JS API
 class Api:
     def __init__(self):
@@ -587,6 +950,10 @@ class Api:
         self.speaker = Speaker()
         self.listener = Listener(self._push_voice, self.speaker)
         self.aprs = AprsIs(self._push_aprs)
+        self.radio = AprsRadio(self._push_aprs, self.aprs)
+        self._track_lock = threading.Lock()
+        self._snapshot = {}
+        self._display_opening = False
 
     # --- neural voice + voice commands
     def tts_voices(self):
@@ -623,17 +990,170 @@ class Api:
         return bool(Listener.model_path())
 
     # --- APRS (receive only, from the APRS-IS internet feed)
+    def demo(self):
+        return DEMO
+
     def aprs_start(self, login, filt):
+        if DEMO:
+            return "ok"
         return self.aprs.start(login, filt)
 
     def aprs_stop(self):
         self.aprs.stop()
         return "ok"
 
+    # --- APRS from a radio (Command Post mode; receive only)
+    def radio_start(self, cfg):
+        if DEMO:
+            return "not used in the demo"
+        return self.radio.start(cfg or {})
+
+    def radio_stop(self):
+        self.radio.stop()
+        return "ok"
+
+    def open_manual(self):
+        path = os.path.join(WEB_DIR, "manual", "manual.html")
+        if not os.path.exists(path):
+            return False
+        open_path(path)  # in the normal browser, so it can be printed and kept beside the app
+        return True
+
+    # --- a saved event as a file, to open on another computer
+    def save_event_file(self, name, text):
+        try:
+            got = window.create_file_dialog(webview.FileDialog.SAVE, directory=documents_dir(), save_filename=safe_name(name, "event") + ".sagevent",
+                                            file_types=("SAG NAV event (*.sagevent)",))
+            if not got:
+                return {"ok": False}  # cancelled
+            path = got if isinstance(got, str) else got[0]
+            if not path.lower().endswith(".sagevent"):
+                path += ".sagevent"
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            return {"ok": True, "path": path}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    # --- visitor display: the main page hands over a snapshot, the other window only reads it
+    def display_screens(self):
+        out = []
+        for i, s in enumerate(webview.screens):
+            main = s.x <= window.x + window.width // 2 < s.x + s.width and s.y <= window.y + window.height // 2 < s.y + s.height
+            out.append({"i": i, "w": s.width, "h": s.height, "main": main})
+        return out
+
+    def display_reset(self):
+        self._snapshot = {}
+        self._display_opening = True  # display_open comes next
+        return "ok"
+
+    def display_update(self, state):
+        """Returns False once the visitor window has been closed."""
+        self._snapshot = {**self._snapshot, **state}
+        return display is not None or self._display_opening
+
+    def display_open(self, screen=""):
+        global display
+        try:
+            if display:
+                return {"ok": True, "fullscreen": True}
+            infos = self.display_screens()
+            others = [s["i"] for s in infos if not s["main"]]
+            pick = int(screen) if str(screen).isdigit() and int(screen) < len(infos) else (others[0] if others else None)
+            full = pick is not None and not infos[pick]["main"]
+            w = webview.create_window(
+                "SAG NAV visitor display", os.path.join(WEB_DIR, "display.html"), js_api=DisplayApi(self),
+                width=1100, height=700, fullscreen=full, focus=False,
+                screen=webview.screens[pick] if full else None, background_color="#111418")
+
+            def closed():
+                global display
+                display = None
+            w.events.closed += closed
+            display = w
+            return {"ok": True, "fullscreen": full}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+        finally:
+            self._display_opening = False
+
+    def display_close(self):
+        if display:
+            display.destroy()
+        return "ok"
+
+    # --- SAG tracks: {"c": call, "n": name, "t": ms, "a": lat, "o": lon}
+    def track_add(self, points):
+        return self._day_add(TRACKS_DIR, points)
+
+    def track_days(self):
+        return sorted({f[:-6] for d in (TRACKS_DIR, LOGS_DIR) for f in os.listdir(d) if f.endswith(".jsonl")}, reverse=True)
+
+    def track_load(self, start_ms, end_ms):
+        return self._day_load(TRACKS_DIR, start_ms, end_ms)
+
+    # --- command post log: {"t": ms, "k": kind, ...}
+    def log_add(self, entries):
+        return self._day_add(LOGS_DIR, entries)
+
+    def log_load(self, start_ms, end_ms):
+        return self._day_load(LOGS_DIR, start_ms, end_ms)
+
+    def _day_add(self, folder, points):
+        days = {}
+        for p in points or []:
+            day = time.strftime("%Y-%m-%d", time.localtime(p["t"] / 1000))
+            days.setdefault(day, []).append(json.dumps(p, separators=(",", ":")) + "\n")
+        with self._track_lock:
+            for day, lines in days.items():
+                with open(os.path.join(folder, day + ".jsonl"), "a", encoding="utf-8") as fh:
+                    fh.writelines(lines)
+        return "ok"
+
+    def _day_load(self, folder, start_ms, end_ms):
+        first = time.strftime("%Y-%m-%d", time.localtime(start_ms / 1000))
+        last = time.strftime("%Y-%m-%d", time.localtime(end_ms / 1000))
+        out = []
+        with self._track_lock:
+            for day in reversed(self.track_days()):
+                if not first <= day <= last:
+                    continue
+                if not os.path.exists(os.path.join(folder, day + ".jsonl")):
+                    continue
+                with open(os.path.join(folder, day + ".jsonl"), encoding="utf-8") as fh:
+                    for line in fh:
+                        try:
+                            p = json.loads(line)
+                            if start_ms <= p["t"] <= end_ms:
+                                out.append(p)
+                        except (ValueError, KeyError, TypeError):
+                            pass  # half-written line after a power loss
+        return out
+
+    def save_report(self, name, files, show=True):
+        """Write the report's files to Documents\\SAG NAV Reports\\<name> and open it."""
+        base = os.path.join(documents_dir(), "SAG NAV Reports", safe_name(name))
+        folder, n = base, 2
+        while os.path.exists(folder):  # never overwrite an earlier report
+            folder, n = f"{base} ({n})", n + 1
+        try:
+            os.makedirs(folder)
+            for fn, text in files.items():
+                with open(os.path.join(folder, safe_name(fn)), "w", encoding="utf-8", newline="") as fh:
+                    fh.write(text)
+            if show:
+                open_path(os.path.join(folder, "report.html"))
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": True, "folder": folder}
+
     def aprs_cached(self):
         return self.aprs.cached()
 
     def aprs_lookup(self, key, calls):
+        if DEMO:
+            return {"ok": True, "items": []}
         try:
             return {"ok": True, "items": self.aprs.aprsfi((key or "").strip(), calls or [])}
         except Exception as e:
@@ -674,7 +1194,9 @@ class Api:
     def list_ports(self):
         if serial is None:
             return []
-        return [{"device": p.device, "desc": p.description} for p in serial.tools.list_ports.comports()]
+        return [{"device": p.device, "desc": p.description} for p in serial.tools.list_ports.comports()
+                # Linux lists built-in ports that are not really there; keep USB and Bluetooth ones
+                if not LINUX or p.hwid != "n/a" or "rfcomm" in p.device]
 
     def gps_start(self, port, baud):
         if serial is None:
@@ -696,8 +1218,7 @@ class Api:
         for fn in os.listdir(ROUTES_DIR):
             if fn.endswith(".json"):
                 try:
-                    with open(os.path.join(ROUTES_DIR, fn), encoding="utf-8") as fh:
-                        r = json.load(fh)
+                    r = read_json(os.path.join(ROUTES_DIR, fn))
                     out.append({"id": r["id"], "name": r["name"], "km": r.get("km"),
                                 "added": r.get("added", 0), "source": r.get("source", "")})
                 except Exception:
@@ -705,20 +1226,19 @@ class Api:
         return sorted(out, key=lambda r: -r["added"])
 
     def load_route(self, rid):
-        with open(os.path.join(ROUTES_DIR, os.path.basename(rid) + ".json"), encoding="utf-8") as fh:
-            return json.load(fh)
+        return read_json(os.path.join(ROUTES_DIR, os.path.basename(rid) + ".json"))
 
     def save_route(self, route):
         route.setdefault("id", uuid.uuid4().hex[:12])
         route.setdefault("added", time.time())
-        with open(os.path.join(ROUTES_DIR, os.path.basename(route["id"]) + ".json"), "w", encoding="utf-8") as fh:
-            json.dump(route, fh)
+        write_json(os.path.join(ROUTES_DIR, os.path.basename(route["id"]) + ".json"), route)
         return route["id"]
 
     def delete_route(self, rid):
         p = os.path.join(ROUTES_DIR, os.path.basename(rid) + ".json")
-        if os.path.exists(p):
-            os.remove(p)
+        with _file_lock:
+            if os.path.exists(p):
+                os.remove(p)
         return "ok"
 
     # --- address search fallback (Nominatim needs a User-Agent the web page can't set)
@@ -729,7 +1249,7 @@ class Api:
             "q": q, "format": "jsonv2", "limit": 8, "countrycodes": "us", "addressdetails": 1,
             "viewbox": "-103.05,37.05,-94.4,33.6", "bounded": 1,
         })
-        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.1 (personal navigation app)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "SAGNav/1.2 (personal navigation app)"})
         try:
             with urllib.request.urlopen(req, timeout=8) as r:
                 return json.loads(r.read().decode("utf-8"))
@@ -739,18 +1259,19 @@ class Api:
     # --- settings
     def load_settings(self):
         try:
-            with open(SETTINGS_PATH, encoding="utf-8") as fh:
-                return json.load(fh)
+            return read_json(SETTINGS_PATH)
         except Exception:
             return {}
 
     def save_settings(self, s):
-        with open(SETTINGS_PATH, "w", encoding="utf-8") as fh:
-            json.dump(s, fh)
+        write_json(SETTINGS_PATH, s)
         return "ok"
 
     # --- keep the laptop awake while navigating
     def keep_awake(self, on):
+        if LINUX:
+            LinuxAwake.set(on)
+            return "ok"
         ES_CONTINUOUS, ES_SYSTEM, ES_DISPLAY = 0x80000000, 0x1, 0x2
         flags = ES_CONTINUOUS | (ES_SYSTEM | ES_DISPLAY if on else 0)
         ctypes.windll.kernel32.SetThreadExecutionState(flags)
@@ -759,6 +1280,29 @@ class Api:
     def toggle_fullscreen(self):
         window.toggle_fullscreen()
         return "ok"
+
+
+class DisplayApi:
+    """Everything the visitor window is allowed to do: look at the snapshot and read the offline map."""
+
+    def __init__(self, main_api):
+        self._api = main_api
+
+    def poll(self, course_key=None):
+        s = dict(self._api._snapshot)
+        if s.get("courseKey") == course_key:
+            s.pop("course", None)  # it already has this course
+        return s
+
+    def read_range(self, offset, length):
+        return self._api.read_range(offset, length)
+
+    def read_asset(self, rel):
+        return self._api.read_asset(rel)
+
+    def fullscreen(self):
+        if display:
+            display.toggle_fullscreen()
 
 
 def selftest():
@@ -780,20 +1324,74 @@ def selftest():
         fh.write("\n".join(out) + "\n")
 
 
+def clear_stale_cache(profile=os.path.join(os.path.dirname(USER_DIR), "pywebview", "EBWebView", "Default")):
+    """WebView2 may reuse cached page files for hours, so after an update it could mix old and new ones.
+    When anything in web\\ has changed since the last run, drop that cache (not settings or permissions)."""
+    import shutil
+    stamp_file = os.path.join(USER_DIR, "web_version.txt")
+    newest = 0
+    for folder, dirs, files in os.walk(WEB_DIR):
+        if "offline" in dirs:
+            dirs.remove("offline")
+        newest = max([newest] + [os.path.getmtime(os.path.join(folder, f)) for f in files])
+    stamp = f"{WEB_DIR}|{newest}"
+    try:
+        with open(stamp_file, encoding="utf-8") as fh:
+            if fh.read() == stamp:
+                return
+    except OSError:
+        pass
+    for d in ("Cache", "Code Cache"):
+        shutil.rmtree(os.path.join(profile, d), ignore_errors=True)
+    try:
+        with open(stamp_file, "w", encoding="utf-8") as fh:
+            fh.write(stamp)
+    except OSError:
+        pass
+
+
+def reset_demo():
+    """Every demo starts from the same clean setup. Only ever touches the demo's own folder."""
+    import shutil
+    for d in (ROUTES_DIR, TRACKS_DIR, LOGS_DIR):
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d, exist_ok=True)
+    for f in ("route.json", "settings.json"):
+        shutil.copyfile(os.path.join(WEB_DIR, "demo", f), SETTINGS_PATH if f == "settings.json" else os.path.join(ROUTES_DIR, "demo-ride.json"))
+
+
 def main():
     global window
     if "--selftest" in sys.argv:
         return selftest()
+    if DEMO:
+        reset_demo()
+        clear_stale_cache(os.path.join(USER_DIR, "webview", "EBWebView", "Default"))
+    elif not LINUX:
+        clear_stale_cache()
     api = Api()
     window = webview.create_window(
-        "SAG NAV",
+        "SAG NAV DEMO - created by KJ5JDO" if DEMO else "SAG NAV - created by KJ5JDO",
         os.path.join(WEB_DIR, "index.html"),
         js_api=api, width=1280, height=800, min_size=(800, 500),
         background_color="#111418",
     )
-    webview.start(gui="edgechromium", debug="--debug" in sys.argv, private_mode=False)
+    window.events.closed += api.display_close  # don't leave the visitor window open on its own
+    extra = {}
+    if DEMO or LINUX:
+        extra["storage_path"] = os.path.join(USER_DIR, "webview")
+        os.makedirs(extra["storage_path"], exist_ok=True)
+    if DEMO:
+        extra["http_port"] = 42011
+    if LINUX:
+        extra["icon"] = os.path.join(WEB_DIR, "manual", "logo.png")
+        from qtpy.QtGui import QGuiApplication
+        QGuiApplication.setDesktopFileName("sagnav")  # shows the right icon in the dock
+    webview.start(gui="qt" if LINUX else "edgechromium", debug="--debug" in sys.argv, private_mode=False,
+                  **extra)
     api.gps.stop()
     api.aprs.stop()
+    api.radio.stop()
     api.aprs.save_cache()
     api.keep_awake(False)
 

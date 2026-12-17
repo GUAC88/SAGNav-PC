@@ -1,21 +1,28 @@
-; SAG NAV Windows installer (Inno Setup 6). Build both versions with tools\build_installers.ps1
+; SAG NAV Windows installer (Inno Setup 6). Build with tools\build_installers.ps1
 ;   default      Full: every voice, Fast + Best voice recognition
-;   /DLite       Lite: 2 voices, Fast voice recognition only
+;   /DDemo       Demo: simulated SAGs, small metro map, 1 voice; installs beside the real app, never replaces it
 ; Installs per user (no admin) because the app updates its own offline map inside its folder.
 
-#define AppVer "1.1"
-#ifdef Lite
-  #define Edition "Lite"
+#define AppVer "1.2"
+#ifdef Demo
+  #define Edition "Demo"
+  #define Name "SAG NAV Demo"
 #else
   #define Edition "Full"
+  #define Name "SAG NAV"
 #endif
 
 [Setup]
+#ifdef Demo
+AppId=SAGNav-Oklahoma-Demo
+#else
 AppId=SAGNav-Oklahoma
-AppName=SAG NAV
+#endif
+AppName={#Name}
+AppPublisher=KJ5JDO
 AppVersion={#AppVer}
-AppVerName=SAG NAV {#AppVer}
-DefaultDirName={localappdata}\Programs\SAG NAV
+AppVerName={#Name} {#AppVer}
+DefaultDirName={localappdata}\Programs\{#Name}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -27,7 +34,11 @@ WizardStyle=modern
 Compression=lzma2/fast
 SolidCompression=no
 OutputDir=..\installers
+#ifdef Demo
+OutputBaseFilename=SAGNav-Demo-Setup
+#else
 OutputBaseFilename=SAGNav-{#AppVer}-{#Edition}-Setup
+#endif
 
 [Tasks]
 Name: desktopicon; Description: "Create a Desktop shortcut"
@@ -39,29 +50,33 @@ Type: filesandordirs; Name: "{app}\_internal"
 [Files]
 Source: "..\SAGNav.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\SAG NAV Manual.pdf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\Get Offline Map.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\web\*"; DestDir: "{app}\web"; Excludes: "*.pmtiles,*.part"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef Demo
+Source: "demo\oklahoma.pmtiles"; DestDir: "{app}\web\offline"; Flags: ignoreversion nocompression
+Source: "demo\demo.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\voices\en_US-lessac-medium.*"; DestDir: "{app}\voices"; Flags: ignoreversion
+#else
 Source: "..\web\offline\oklahoma.pmtiles"; DestDir: "{app}\web\offline"; Flags: ignoreversion nocompression
 Source: "..\sample routes\*"; DestDir: "{app}\sample routes"; Flags: ignoreversion recursesubdirs
 Source: "get_offline_map.ps1"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "pmtiles.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "..\speech\vosk-model-small-en-us-0.15\*"; DestDir: "{app}\speech\vosk-model-small-en-us-0.15"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\speech\whisper-base.en\*"; DestDir: "{app}\speech\whisper-base.en"; Excludes: ".cache"; Flags: ignoreversion recursesubdirs
-#ifdef Lite
-Source: "..\voices\en_GB-alan-medium.*"; DestDir: "{app}\voices"; Flags: ignoreversion
-Source: "..\voices\en_US-lessac-medium.*"; DestDir: "{app}\voices"; Flags: ignoreversion
-#else
+#endif
+#ifndef Demo
 Source: "..\voices\*"; DestDir: "{app}\voices"; Flags: ignoreversion
 Source: "..\speech\whisper-small.en\*"; DestDir: "{app}\speech\whisper-small.en"; Excludes: ".cache"; Flags: ignoreversion recursesubdirs
 #endif
 
 [Icons]
-Name: "{autoprograms}\SAG NAV"; Filename: "{app}\SAGNav.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\SAG NAV"; Filename: "{app}\SAGNav.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\SAGNav.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\{#Name}"; Filename: "{app}\SAGNav.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\SAGNav.exe"; Description: "Start SAG NAV"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\SAGNav.exe"; Description: "Start {#Name}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\selftest.txt"
