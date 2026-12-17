@@ -58,8 +58,13 @@ def drive():
         check("map drawn", js("!!map && map.queryRenderedFeatures().length>20"))
         check("demo SAGs on the board", "SAG 4 (Mechanic)" in (js("document.body.innerText") or ""))
         map_picture(js, "map-1")
+        js("document.querySelector('#cp-run [data-do=start]').click()"); time.sleep(1)
+        check("event started", "Event running" in (js("document.getElementById('cp-run').innerText") or ""))
         js("document.getElementById('cp-rider').click()"); time.sleep(1)
         js("document.getElementById('as-why').value='mech';document.getElementById('as-why').onchange&&document.getElementById('as-why').onchange({target:document.getElementById('as-why')});document.getElementById('as-q').value='mile 5';document.getElementById('as-find').click()"); time.sleep(3)
+        # several routes are on the map, so a bare mile asks which one: take the first
+        check("asks which route", "Which route?" in (js("document.getElementById('cp-ask').innerText") or ""))
+        js("[...document.querySelectorAll('#cp-ask button')].find(b=>b.innerText.trim()==='13 Mile').click()"); time.sleep(3)
         check("rider help answers", "Call SAG" in (js("document.getElementById('cp-riders').innerText") or ""), repr(js("document.getElementById('cp-riders').innerText"))[:160]); map_picture(js, "map-2-rider")
         got = []
         api.gps.push = got.append
