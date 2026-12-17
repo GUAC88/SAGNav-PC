@@ -32,7 +32,7 @@ def drive():
         w = oknav.window; api = w._js_api; js = w.evaluate_js
         time.sleep(25)
         check("page loaded", js("typeof S==='object' && !!S.settings && LINUX"))
-        check("map drawn", js("typeof map!=='undefined' && map.isStyleLoaded()!==undefined"))
+        check("map drawn", js("!!map && map.queryRenderedFeatures().length>20"))
         check("demo SAGs on the board", "SAG 4 (Mechanic)" in (js("document.body.innerText") or ""))
         shot("1-command-post")
         js("document.getElementById('cp-rider').click()"); time.sleep(1)
