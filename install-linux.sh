@@ -28,7 +28,8 @@ elif command -v dnf >/dev/null; then
   sudo dnf install -y python3 python3-pip curl unzip xdg-utils xdg-user-dirs alsa-utils portaudio nss mesa-libEGL mesa-libGL \
     libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-keysyms libxkbfile libXcomposite libXdamage libXrandr libXtst
 elif command -v pacman >/dev/null; then
-  sudo pacman -S --needed --noconfirm python curl unzip xdg-utils xdg-user-dirs alsa-utils portaudio nss libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-keysyms libxkbfile libxcomposite libxdamage libxrandr libxtst
+  sudo pacman -S --needed --noconfirm python curl unzip xdg-utils xdg-user-dirs alsa-utils portaudio nss libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-keysyms libxkbfile libxcomposite libxdamage libxrandr libxtst noto-fonts-emoji ||
+    { echo "pacman could not finish. Update the system first (sudo pacman -Syu), then run this again."; exit 1; }
 else
   echo "Not Debian/Ubuntu, Fedora or Arch. Install Python 3.10+ with venv, portaudio, alsa-utils, curl, unzip and xcb-util-cursor yourself."
 fi

@@ -24,3 +24,19 @@ jobs:
         with:
           name: screens-${{ matrix.os }}
           path: linux-test/
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 30
+    steps:
+      - run: |
+          pacman -Syu --noconfirm git sudo xorg-server-xvfb xorg-xauth dbus imagemagick ttf-dejavu
+          useradd -m ham; echo 'ham ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/ham
+      - uses: actions/checkout@v4
+      - run: chown -R ham . && sudo -u ham ./install-linux.sh
+      - run: sudo -u ham dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" .venv/bin/python tools/linux_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-arch
+          path: linux-test/

@@ -126,7 +126,7 @@ DEVELOPER
 
 LINUX
 =====
-Needs Ubuntu 22.04, Debian 12, or newer (Fedora and Arch should work too, but are not tested).
+Needs Ubuntu 22.04, Debian 12, or newer or Arch and distributions based on it (Fedora should work, but is not tested).
   1. gh repo clone GUAC88/SAGNav-PC
   2. cd SAGNav-PC
   3. ./install-linux.sh
